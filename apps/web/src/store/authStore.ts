@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { WorkspaceRole, WorkspaceType } from '@creator-desk/shared';
+
+export type WorkspaceType = 'CREATOR' | 'AGENCY';
+export type WorkspaceRole =
+  | 'OWNER'
+  | 'ADMIN'
+  | 'MANAGER'
+  | 'EDITOR'
+  | 'FINANCE'
+  | 'VIEWER';
 
 export interface UserInfo {
   id: string;

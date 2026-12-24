@@ -9,7 +9,6 @@
     "preview": "vite preview --port 5173 --host"
   },
   "dependencies": {
-    "@creator-desk/shared": "*",
     "@tanstack/react-query": "^5.66.0",
     "clsx": "^2.1.1",
     "lucide-react": "^0.475.0",
