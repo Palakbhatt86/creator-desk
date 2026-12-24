@@ -1,0 +1,30 @@
+services:
+  # Redis for BullMQ background reminder queues (used in Phase 3+)
+  redis:
+    image: redis:7-alpine
+    container_name: creator-desk-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  # Optional local PostgreSQL if you ever want offline development:
+  #   docker compose --profile local-db up -d
+  postgres:
+    image: postgres:16-alpine
+    container_name: creator-desk-postgres
+    profiles: ["local-db"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: creatordesk
+      POSTGRES_PASSWORD: creatordesk_dev_password
+      POSTGRES_DB: creator_desk
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  redis_data:
+  postgres_data:

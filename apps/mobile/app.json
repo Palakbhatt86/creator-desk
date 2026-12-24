@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Creator Desk",
+    "slug": "creator-desk",
+    "scheme": "creatordesk",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.creatordesk.mobile"
+    },
+    "android": {
+      "package": "app.creatordesk.mobile"
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

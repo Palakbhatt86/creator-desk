@@ -1,0 +1,828 @@
+// =============================================================================
+// Creator Desk — Multi-Tenant PostgreSQL Schema (Prisma)
+// Cloud-ready for Supabase & Neon (pooled DATABASE_URL + direct DIRECT_URL)
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// =============================================================================
+// ENUMS
+// =============================================================================
+
+enum WorkspaceType {
+  CREATOR
+  AGENCY
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MANAGER
+  EDITOR
+  FINANCE
+  VIEWER
+}
+
+enum SocialPlatform {
+  INSTAGRAM
+  YOUTUBE
+  TIKTOK
+  LINKEDIN
+  X
+  OTHER
+}
+
+enum BrandRelationshipStatus {
+  PROSPECT
+  ACTIVE
+  PAST
+  DO_NOT_WORK
+}
+
+enum CollaborationType {
+  PAID
+  BARTER
+  PR
+  UGC
+  AFFILIATE
+}
+
+enum CollaborationStage {
+  INQUIRY
+  NEGOTIATION
+  CONFIRMED
+  IN_PROGRESS
+  DRAFT_SUBMITTED
+  APPROVAL
+  PUBLISHED
+  PAYMENT_PENDING
+  COMPLETED
+  REJECTED
+  CANCELLED
+  ON_HOLD
+}
+
+enum DeliverableType {
+  INSTAGRAM_REEL
+  INSTAGRAM_STORY
+  INSTAGRAM_POST
+  YOUTUBE_VIDEO
+  YOUTUBE_SHORTS
+  UGC_VIDEO
+  RAW_FOOTAGE
+  PRODUCT_PHOTOGRAPHY
+  OTHER
+}
+
+enum DeliverableStatus {
+  PENDING
+  SCRIPTING
+  SHOOTING
+  EDITING
+  DRAFT_SUBMITTED
+  REVISION_REQUESTED
+  APPROVED
+  PUBLISHED
+}
+
+enum PaymentStatus {
+  NOT_INVOICED
+  INVOICE_SENT
+  PENDING
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  WAITING
+  DONE
+  CANCELLED
+}
+
+enum FollowUpStatus {
+  PENDING
+  COMPLETED
+  SNOOZED
+  CANCELLED
+}
+
+enum ReminderChannel {
+  IN_APP
+  PUSH
+  EMAIL
+  CALENDAR
+}
+
+enum ReminderStatus {
+  SCHEDULED
+  SENT
+  SNOOZED
+  DISMISSED
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum UsageRightType {
+  ORGANIC
+  PAID_ADS
+  WHITELISTING
+  BOTH
+}
+
+enum DocumentType {
+  BRIEF
+  CONTRACT
+  INVOICE
+  PAYMENT_RECEIPT
+  REFERENCE
+  SCREENSHOT
+  OTHER
+}
+
+enum ProductCategory {
+  PR_PACKAGE
+  GIFTED
+  BARTER
+}
+
+enum ContentStatus {
+  IDEA
+  SCRIPT
+  SHOOTING
+  EDITING
+  REVIEW
+  APPROVED
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ContentType {
+  REEL
+  STORY
+  CAROUSEL
+  POST
+  VIDEO
+  SHORT
+  UGC
+  OTHER
+}
+
+enum ScriptKind {
+  SCRIPT
+  HOOK
+  CAPTION
+  HASHTAG_SET
+  TEMPLATE
+  VOICEOVER
+}
+
+// =============================================================================
+// 1. AUTHENTICATION, WORKSPACES & CREATOR PROFILES
+// =============================================================================
+
+model User {
+  id            String    @id @default(uuid()) @db.Uuid
+  name          String
+  email         String    @unique
+  passwordHash  String?   @map("password_hash")
+  googleId      String?   @unique @map("google_id")
+  avatarUrl     String?   @map("avatar_url")
+  emailVerified Boolean   @default(false) @map("email_verified")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  memberships             WorkspaceMember[]
+  refreshTokens           RefreshToken[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  pushSubscriptions       PushSubscription[]
+  activityLogs            ActivityLog[]
+  ownedCollaborations     Collaboration[]          @relation("CollaborationOwner")
+  assignedTasks           Task[]                   @relation("TaskAssignee")
+  assignedContents        ContentItem[]            @relation("ContentAssignee")
+  sentInvitations         WorkspaceInvitation[]    @relation("InvitationSender")
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  familyId     String    @map("family_id") @db.Uuid
+  deviceInfo   String?   @map("device_info")
+  expiresAt    DateTime  @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+  replacedById String?   @map("replaced_by_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model Workspace {
+  id        String        @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String        @unique
+  type      WorkspaceType @default(CREATOR)
+  currency  String        @default("INR")
+  timezone  String        @default("Asia/Kolkata")
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+  deletedAt DateTime?     @map("deleted_at")
+
+  members         WorkspaceMember[]
+  creatorProfiles CreatorProfile[]
+  brands          Brand[]
+  collaborations  Collaboration[]
+  invoices        Invoice[]
+  tasks           Task[]
+  reminders       Reminder[]
+  notifications   Notification[]
+  documents       Document[]
+  products        Product[]
+  activityLogs    ActivityLog[]
+  contentSeries   ContentSeries[]
+  contentItems    ContentItem[]
+  scriptDocuments ScriptDocument[]
+  invitations     WorkspaceInvitation[]
+
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  id          String        @id @default(uuid()) @db.Uuid
+  workspaceId String        @map("workspace_id") @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  role        WorkspaceRole @default(OWNER)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_members")
+}
+
+model CreatorProfile {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  displayName String   @map("display_name")
+  niche       String?
+  bio         String?
+  avatarUrl   String?  @map("avatar_url")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  socialAccounts SocialAccount[]
+  collaborations Collaboration[]
+
+  @@index([workspaceId])
+  @@map("creator_profiles")
+}
+
+model SocialAccount {
+  id               String         @id @default(uuid()) @db.Uuid
+  creatorProfileId String         @map("creator_profile_id") @db.Uuid
+  platform         SocialPlatform
+  username         String
+  profileUrl       String?        @map("profile_url")
+  followerCount    Int?           @map("follower_count")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  creatorProfile CreatorProfile @relation(fields: [creatorProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([creatorProfileId, platform, username])
+  @@map("social_accounts")
+}
+
+// =============================================================================
+// 2. BRAND CRM & COLLABORATION ENGINE
+// =============================================================================
+
+model Brand {
+  id                 String                  @id @default(uuid()) @db.Uuid
+  workspaceId        String                  @map("workspace_id") @db.Uuid
+  name               String
+  logoUrl            String?                 @map("logo_url")
+  category           String?
+  website            String?
+  instagramHandle    String?                 @map("instagram_handle")
+  agencyName         String?                 @map("agency_name")
+  relationshipStatus BrandRelationshipStatus @default(ACTIVE) @map("relationship_status")
+  notes              String?
+  createdAt          DateTime                @default(now()) @map("created_at")
+  updatedAt          DateTime                @updatedAt @map("updated_at")
+  deletedAt          DateTime?               @map("deleted_at")
+
+  workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contacts       BrandContact[]
+  collaborations Collaboration[]
+  products       Product[]
+
+  @@index([workspaceId, name])
+  @@map("brands")
+}
+
+model BrandContact {
+  id        String   @id @default(uuid()) @db.Uuid
+  brandId   String   @map("brand_id") @db.Uuid
+  name      String
+  role      String?
+  email     String?
+  phone     String?
+  instagram String?
+  isPrimary Boolean  @default(false) @map("is_primary")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  brand     Brand      @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  followUps FollowUp[]
+
+  @@index([brandId])
+  @@map("brand_contacts")
+}
+
+model Collaboration {
+  id               String             @id @default(uuid()) @db.Uuid
+  workspaceId      String             @map("workspace_id") @db.Uuid
+  brandId          String             @map("brand_id") @db.Uuid
+  creatorProfileId String?            @map("creator_profile_id") @db.Uuid
+  ownerUserId      String?            @map("owner_user_id") @db.Uuid
+  title            String
+  type             CollaborationType  @default(PAID)
+  platform         SocialPlatform     @default(INSTAGRAM)
+  stage            CollaborationStage @default(INQUIRY)
+  offeredAmount    Decimal?           @map("offered_amount") @db.Decimal(14, 2)
+  finalAmount      Decimal?           @map("final_amount") @db.Decimal(14, 2)
+  barterValue      Decimal?           @map("barter_value") @db.Decimal(14, 2)
+  currency         String             @default("INR")
+  receivedAt       DateTime?          @map("received_at")
+  startDate        DateTime?          @map("start_date")
+  endDate          DateTime?          @map("end_date")
+  brief            String?
+  notes            String?
+  collabCode       String?            @map("collab_code")
+  trackerMeta      Json?              @map("tracker_meta")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+  deletedAt        DateTime?          @map("deleted_at")
+
+  workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  brand          Brand           @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  creatorProfile CreatorProfile? @relation(fields: [creatorProfileId], references: [id], onDelete: SetNull)
+  owner          User?           @relation("CollaborationOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+
+  deliverables Deliverable[]
+  payments     Payment[]
+  invoices     Invoice[]
+  followUps    FollowUp[]
+  tasks        Task[]
+  usageRights  UsageRight[]
+  documents    Document[]
+  products     Product[]
+  contentItems ContentItem[]
+
+  @@index([workspaceId, stage])
+  @@index([workspaceId, brandId])
+  @@map("collaborations")
+}
+
+model Deliverable {
+  id                 String            @id @default(uuid()) @db.Uuid
+  collaborationId    String            @map("collaboration_id") @db.Uuid
+  title              String
+  type               DeliverableType
+  platform           SocialPlatform    @default(INSTAGRAM)
+  quantity           Int               @default(1)
+  scriptDeadline     DateTime?         @map("script_deadline")
+  shootDeadline      DateTime?         @map("shoot_deadline")
+  submissionDeadline DateTime?         @map("submission_deadline")
+  approvalDeadline   DateTime?         @map("approval_deadline")
+  publishDeadline    DateTime?         @map("publish_deadline")
+  completedAt        DateTime?         @map("completed_at")
+  status             DeliverableStatus @default(PENDING)
+  draftUrl           String?           @map("draft_url")
+  liveUrl            String?           @map("live_url")
+  brandFeedback      String?           @map("brand_feedback")
+  revisionCount      Int               @default(0) @map("revision_count")
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+
+  collaboration Collaboration @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
+
+  @@index([collaborationId, status])
+  @@index([publishDeadline])
+  @@map("deliverables")
+}
+
+// =============================================================================
+// 3. PAYMENTS & INVOICES (NUMERIC(14,2) — NEVER FLOATS)
+// =============================================================================
+
+model Payment {
+  id              String        @id @default(uuid()) @db.Uuid
+  collaborationId String        @map("collaboration_id") @db.Uuid
+  totalAmount     Decimal       @map("total_amount") @db.Decimal(14, 2)
+  tdsAmount       Decimal       @default(0) @map("tds_amount") @db.Decimal(14, 2)
+  gstAmount       Decimal       @default(0) @map("gst_amount") @db.Decimal(14, 2)
+  currency        String        @default("INR")
+  paymentTermsDay Int?          @map("payment_terms_days")
+  dueDate         DateTime?     @map("due_date")
+  status          PaymentStatus @default(NOT_INVOICED)
+  notes           String?
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  collaboration Collaboration        @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
+  transactions  PaymentTransaction[]
+
+  @@index([collaborationId, status])
+  @@index([dueDate])
+  @@map("payments")
+}
+
+model PaymentTransaction {
+  id             String   @id @default(uuid()) @db.Uuid
+  paymentId      String   @map("payment_id") @db.Uuid
+  amount         Decimal  @db.Decimal(14, 2)
+  paidAt         DateTime @map("paid_at")
+  reference      String?
+  receiptUrl     String?  @map("receipt_url")
+  idempotencyKey String?  @unique @map("idempotency_key")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+  @@map("payment_transactions")
+}
+
+model Invoice {
+  id              String        @id @default(uuid()) @db.Uuid
+  workspaceId     String        @map("workspace_id") @db.Uuid
+  collaborationId String        @map("collaboration_id") @db.Uuid
+  invoiceNumber   String        @map("invoice_number")
+  subtotal        Decimal       @db.Decimal(14, 2)
+  taxAmount       Decimal       @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  tdsAmount       Decimal       @default(0) @map("tds_amount") @db.Decimal(14, 2)
+  totalAmount     Decimal       @map("total_amount") @db.Decimal(14, 2)
+  currency        String        @default("INR")
+  issuedAt        DateTime      @map("issued_at")
+  dueDate         DateTime      @map("due_date")
+  status          InvoiceStatus @default(DRAFT)
+  pdfUrl          String?       @map("pdf_url")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  workspace     Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  collaboration Collaboration @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
+  items         InvoiceItem[]
+
+  @@unique([workspaceId, invoiceNumber])
+  @@index([workspaceId, status])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id          String  @id @default(uuid()) @db.Uuid
+  invoiceId   String  @map("invoice_id") @db.Uuid
+  description String
+  quantity    Int     @default(1)
+  unitPrice   Decimal @map("unit_price") @db.Decimal(14, 2)
+  lineTotal   Decimal @map("line_total") @db.Decimal(14, 2)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("invoice_items")
+}
+
+// =============================================================================
+// 4. TASKS, FOLLOW-UPS, REMINDERS & NOTIFICATIONS
+// =============================================================================
+
+model Task {
+  id              String     @id @default(uuid()) @db.Uuid
+  workspaceId     String     @map("workspace_id") @db.Uuid
+  collaborationId String?    @map("collaboration_id") @db.Uuid
+  assigneeUserId  String?    @map("assignee_user_id") @db.Uuid
+  title           String
+  description     String?
+  dueDate         DateTime?  @map("due_date")
+  status          TaskStatus @default(TODO)
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  collaboration Collaboration? @relation(fields: [collaborationId], references: [id], onDelete: SetNull)
+  assignee      User?          @relation("TaskAssignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
+  reminders     Reminder[]
+
+  @@index([workspaceId, status, dueDate])
+  @@map("tasks")
+}
+
+model FollowUp {
+  id              String         @id @default(uuid()) @db.Uuid
+  collaborationId String         @map("collaboration_id") @db.Uuid
+  contactId       String?        @map("contact_id") @db.Uuid
+  reason          String
+  notes           String?
+  scheduledAt     DateTime       @map("scheduled_at")
+  status          FollowUpStatus @default(PENDING)
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  collaboration Collaboration @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
+  contact       BrandContact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  @@index([collaborationId, status])
+  @@index([scheduledAt])
+  @@map("follow_ups")
+}
+
+model Reminder {
+  id             String          @id @default(uuid()) @db.Uuid
+  workspaceId    String          @map("workspace_id") @db.Uuid
+  taskId         String?         @map("task_id") @db.Uuid
+  title          String
+  message        String?
+  scheduledAt    DateTime        @map("scheduled_at")
+  snoozedUntil   DateTime?       @map("snoozed_until")
+  channel        ReminderChannel @default(IN_APP)
+  status         ReminderStatus  @default(SCHEDULED)
+  idempotencyKey String?         @unique @map("idempotency_key")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  task      Task?     @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, status, scheduledAt])
+  @@map("reminders")
+}
+
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  title       String
+  message     String
+  readAt      DateTime? @map("read_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id        String          @id @default(uuid()) @db.Uuid
+  userId    String          @map("user_id") @db.Uuid
+  channel   ReminderChannel
+  enabled   Boolean         @default(true)
+  updatedAt DateTime        @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, channel])
+  @@map("notification_preferences")
+}
+
+model PushSubscription {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  deviceToken String   @unique @map("device_token")
+  platform    String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+// =============================================================================
+// 5. USAGE RIGHTS, DOCUMENTS, PR/BARTER & ACTIVITY LOGS
+// =============================================================================
+
+model UsageRight {
+  id                     String         @id @default(uuid()) @db.Uuid
+  collaborationId        String         @map("collaboration_id") @db.Uuid
+  type                   UsageRightType @default(ORGANIC)
+  startDate              DateTime       @map("start_date")
+  expiryDate             DateTime       @map("expiry_date")
+  platforms              String[]
+  whitelisting           Boolean        @default(false)
+  exclusivityDays        Int?           @map("exclusivity_days")
+  competitorRestrictions String?        @map("competitor_restrictions")
+  renewalFee             Decimal?       @map("renewal_fee") @db.Decimal(14, 2)
+  createdAt              DateTime       @default(now()) @map("created_at")
+  updatedAt              DateTime       @updatedAt @map("updated_at")
+
+  collaboration Collaboration @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
+
+  @@index([expiryDate])
+  @@map("usage_rights")
+}
+
+model Document {
+  id              String       @id @default(uuid()) @db.Uuid
+  workspaceId     String       @map("workspace_id") @db.Uuid
+  collaborationId String?      @map("collaboration_id") @db.Uuid
+  title           String
+  type            DocumentType @default(OTHER)
+  fileUrl         String       @map("file_url")
+  mimeType        String?      @map("mime_type")
+  sizeBytes       Int?         @map("size_bytes")
+  createdAt       DateTime     @default(now()) @map("created_at")
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  collaboration Collaboration? @relation(fields: [collaborationId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, collaborationId])
+  @@map("documents")
+}
+
+model Product {
+  id                   String          @id @default(uuid()) @db.Uuid
+  workspaceId          String          @map("workspace_id") @db.Uuid
+  brandId              String?         @map("brand_id") @db.Uuid
+  collaborationId      String?         @map("collaboration_id") @db.Uuid
+  name                 String
+  category             ProductCategory @default(PR_PACKAGE)
+  estimatedValue       Decimal?        @map("estimated_value") @db.Decimal(14, 2)
+  trackingNumber       String?         @map("tracking_number")
+  expectedDeliveryDate DateTime?       @map("expected_delivery_date")
+  deliveredAt          DateTime?       @map("delivered_at")
+  postingObligation    Boolean         @default(false) @map("posting_obligation")
+  trackerMeta          Json?           @map("tracker_meta")
+  createdAt            DateTime        @default(now()) @map("created_at")
+  updatedAt            DateTime        @updatedAt @map("updated_at")
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  brand         Brand?         @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  collaboration Collaboration? @relation(fields: [collaborationId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId])
+  @@map("products")
+}
+
+model ActivityLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  userId      String?  @map("user_id") @db.Uuid
+  entityType  String   @map("entity_type")
+  entityId    String   @map("entity_id")
+  action      String
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@map("activity_logs")
+}
+
+// =============================================================================
+// 6. CONTENT STUDIO, SERIES, SCRIPTS & TEAM INVITATIONS
+// =============================================================================
+
+model ContentSeries {
+  id          String         @id @default(uuid()) @db.Uuid
+  workspaceId String         @map("workspace_id") @db.Uuid
+  name        String
+  description String?
+  color       String         @default("#7C3AED")
+  platform    SocialPlatform @default(INSTAGRAM)
+  cadence     String?
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contents  ContentItem[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId])
+  @@map("content_series")
+}
+
+model ScriptDocument {
+  id          String     @id @default(uuid()) @db.Uuid
+  workspaceId String     @map("workspace_id") @db.Uuid
+  title       String
+  kind        ScriptKind @default(SCRIPT)
+  category    String?
+  content     String
+  tags        String[]   @default([])
+  notes       String?
+  isPinned    Boolean    @default(false) @map("is_pinned")
+  version     Int        @default(1)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  deletedAt   DateTime?  @map("deleted_at")
+
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contentItems ContentItem[]
+
+  @@index([workspaceId, kind])
+  @@index([workspaceId, isPinned])
+  @@map("script_documents")
+}
+
+model ContentItem {
+  id              String         @id @default(uuid()) @db.Uuid
+  workspaceId     String         @map("workspace_id") @db.Uuid
+  seriesId        String?        @map("series_id") @db.Uuid
+  collaborationId String?        @map("collaboration_id") @db.Uuid
+  scriptId        String?        @map("script_id") @db.Uuid
+  assigneeUserId  String?        @map("assignee_user_id") @db.Uuid
+  title           String
+  category        String?
+  platform        SocialPlatform @default(INSTAGRAM)
+  contentType     ContentType    @default(REEL) @map("content_type")
+  status          ContentStatus  @default(IDEA)
+  hook            String?
+  script          String?
+  caption         String?
+  hashtags        String[]       @default([])
+  referenceUrl    String?        @map("reference_url")
+  checklist       Json?
+  notes           String?
+  scheduledAt     DateTime?      @map("scheduled_at")
+  publishedAt     DateTime?      @map("published_at")
+  publishedUrl    String?        @map("published_url")
+  views           Int?
+  likes           Int?
+  comments        Int?
+  shares          Int?
+  saves           Int?
+  reach           Int?
+  followersGained Int?           @map("followers_gained")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+  deletedAt       DateTime?      @map("deleted_at")
+
+  workspace     Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  series        ContentSeries?  @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  collaboration Collaboration?  @relation(fields: [collaborationId], references: [id], onDelete: SetNull)
+  scriptDoc     ScriptDocument? @relation(fields: [scriptId], references: [id], onDelete: SetNull)
+  assignee      User?           @relation("ContentAssignee", fields: [assigneeUserId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, status, scheduledAt])
+  @@index([workspaceId, seriesId])
+  @@index([workspaceId, collaborationId])
+  @@map("content_items")
+}
+
+model WorkspaceInvitation {
+  id          String        @id @default(uuid()) @db.Uuid
+  workspaceId String        @map("workspace_id") @db.Uuid
+  email       String
+  role        WorkspaceRole @default(EDITOR)
+  invitedById String?       @map("invited_by_id") @db.Uuid
+  token       String        @unique
+  expiresAt   DateTime      @map("expires_at")
+  acceptedAt  DateTime?     @map("accepted_at")
+  createdAt   DateTime      @default(now()) @map("created_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy User?     @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, email])
+  @@map("workspace_invitations")
+}

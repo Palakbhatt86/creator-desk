@@ -1,0 +1,26 @@
+{
+  "name": "creator-desk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Creator Desk — Multi-tenant Creator CRM & Brand Collaboration Management SaaS",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "db:generate": "npm --workspace=@creator-desk/database run generate",
+    "db:migrate": "npm --workspace=@creator-desk/database run migrate:dev",
+    "db:push": "npm --workspace=@creator-desk/database run db:push",
+    "db:studio": "npm --workspace=@creator-desk/database run studio",
+    "build:shared": "npm --workspace=@creator-desk/shared run build",
+    "build:db": "npm --workspace=@creator-desk/database run build",
+    "build:api": "npm --workspace=@creator-desk/api run build",
+    "build": "npm run build:shared && npm run build:db && npm run build:api",
+    "dev:api": "npm --workspace=@creator-desk/api run start:dev",
+    "dev:web": "npm --workspace=@creator-desk/web run dev",
+    "build:web": "npm --workspace=@creator-desk/web run build",
+    "dev:mobile": "npm --workspace=@creator-desk/mobile run start",
+    "typecheck:mobile": "npm --workspace=@creator-desk/mobile run typecheck"
+  }
+}
