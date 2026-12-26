@@ -36,6 +36,7 @@ import { Button, Modal } from '@/components/ui/primitives';
 
 const PRIMARY_NAV = [
   { to: '/', label: 'Home', icon: Home },
+  { to: '/ai-assistant', label: 'AI Auto-Create', icon: Sparkles },
   { to: '/collaborations', label: 'Brand Deals', icon: Briefcase },
   { to: '/content', label: 'Content', icon: Clapperboard },
   { to: '/finance', label: 'Money', icon: Wallet },
@@ -45,7 +46,6 @@ const PRIMARY_NAV = [
 
 const MORE_NAV = [
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
-  { to: '/ai-assistant', label: 'AI Helper', icon: Sparkles },
   { to: '/scripts', label: 'Scripts & Hooks', icon: FileText },
   { to: '/brands', label: 'Brand Directory', icon: Building2 },
   { to: '/invoices', label: 'Invoices', icon: Wallet },
@@ -489,6 +489,13 @@ export function AppShell() {
         <div className="grid grid-cols-2 gap-3">
           {[
             {
+              title: 'AI Auto-Create',
+              desc: 'Paste details, AI builds all',
+              icon: Sparkles,
+              color: 'bg-fuchsia-50 text-fuchsia-600',
+              to: '/ai-assistant',
+            },
+            {
               title: 'Brand Deal',
               desc: 'Paid, PR, or barter',
               icon: Briefcase,
@@ -501,13 +508,6 @@ export function AppShell() {
               icon: Clapperboard,
               color: 'bg-pink-50 text-pink-600',
               to: '/content?new=1',
-            },
-            {
-              title: 'Reminder',
-              desc: 'Follow-up or task',
-              icon: Bell,
-              color: 'bg-amber-50 text-amber-600',
-              to: '/tasks',
             },
             {
               title: 'PR Box',

@@ -1,17 +1,27 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sparkles,
   Send,
   Copy,
   Check,
-  FileSearch,
   MessageSquare,
   ArrowRight,
   Wand2,
+  CheckCircle2,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
+import { useWorkspaceDataStore } from '@/store/workspaceDataStore';
 import { apiFetch } from '@/lib/api';
+import {
+  executeAiBuildPlan,
+  parseCreatorInput,
+  type AiBuildPlan,
+  type CreatedItemSummary,
+} from '@/lib/aiAutoBuilder';
+import { type BrandRecord } from '@/data/demoData';
 import { cn } from '@/lib/utils';
 import { Badge, Button, Card } from '@/components/ui/primitives';
 
@@ -167,11 +177,50 @@ const REPLY_TEMPLATES = [
   },
 ];
 
+const AUTO_EXAMPLES = [
+  {
+    label: 'Paid Brand Deal',
+    text: 'Paid collab with Dot & Key for 1 Instagram Reel and 2 Stories, budget ₹35,000 (50% advance, Net-15), publish 15 Jan 2027, 30 days paid ads usage rights, 14 days exclusivity. Contact Riya riya@dotandkey.com.',
+  },
+  {
+    label: 'PR Package',
+    text: 'Received PR box from Rare Beauty worth ₹8,500, BlueDart tracking BD992814, unboxing reel due 10 Jan 2027.',
+  },
+  {
+    label: 'Content Idea',
+    text: 'Idea for Beauty Reel on Instagram: 5 lip combos under ₹299 that last all day\nHook: Stop spending ₹2000 on lip combos when this ₹299 combo survives chai\nSchedule for 8 Jan 2027',
+  },
+];
+
 export function AiAssistantPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { activeWorkspaceId, isDemoMode } = useAuthStore();
+  const {
+    brands: storeBrands,
+    setBrands: setStoreBrands,
+    setCollaborations: setStoreDeals,
+    setPayments: setStorePayments,
+    setUsageRights: setStoreRights,
+    setProducts: setStoreProducts,
+    setContentItems: setStoreContent,
+    setTasks: setStoreTasks,
+  } = useWorkspaceDataStore();
 
-  const [tab, setTab] = useState<'chat' | 'brief' | 'templates'>('chat');
+  const { data: apiBrands } = useQuery({
+    queryKey: ['brands', activeWorkspaceId, isDemoMode],
+    queryFn: () =>
+      apiFetch<BrandRecord[]>(`/workspaces/${activeWorkspaceId}/brands`),
+    enabled: !isDemoMode && !!activeWorkspaceId,
+  });
+  const existingBrands = isDemoMode ? storeBrands : (apiBrands ?? []);
+
+  const [tab, setTab] = useState<'builder' | 'chat' | 'templates'>('builder');
+  const [builderInput, setBuilderInput] = useState('');
+  const [plan, setPlan] = useState<AiBuildPlan | null>(null);
+  const [creatingAll, setCreatingAll] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createdItems, setCreatedItems] = useState<CreatedItemSummary[]>([]);
   const [templates, setTemplates] = useState(REPLY_TEMPLATES);
   const [newTplTitle, setNewTplTitle] = useState('');
   const [newTplBody, setNewTplBody] = useState('');
@@ -320,22 +369,97 @@ export function AiAssistantPage() {
     setTimeout(() => setCopiedId(null), 1800);
   };
 
+  const handlePreviewPlan = () => {
+    if (!builderInput.trim()) return;
+    setCreateError(null);
+    setCreatedItems([]);
+    setPlan(parseCreatorInput(builderInput));
+  };
+
+  const handleAutoCreate = async (overridePlan?: AiBuildPlan) => {
+    const activePlan = overridePlan || (builderInput.trim() ? parseCreatorInput(builderInput) : null);
+    if (!activePlan) return;
+    setPlan(activePlan);
+    setCreatingAll(true);
+    setCreateError(null);
+    try {
+      const results = await executeAiBuildPlan(activePlan, {
+        activeWorkspaceId,
+        isDemoMode,
+        existingBrands,
+        addDemoBrand: (b) => setStoreBrands((prev) => [b, ...prev]),
+        addDemoDeal: (d) => setStoreDeals((prev) => [d, ...prev]),
+        addDemoPayment: (p) => setStorePayments((prev) => [p, ...prev]),
+        addDemoUsageRight: (u) => setStoreRights((prev) => [u, ...prev]),
+        addDemoProduct: (p) => setStoreProducts((prev) => [p, ...prev]),
+        addDemoContent: (c) => setStoreContent((prev) => [c, ...prev]),
+        addTask: (title, due) =>
+          setStoreTasks((prev) => [
+            {
+              id: `t-${Date.now()}`,
+              title,
+              tag: 'AI Created',
+              priority: 'HIGH',
+              done: false,
+              due,
+            },
+            ...prev,
+          ]),
+      });
+
+      queryClient.invalidateQueries({ queryKey: ['brands'] });
+      queryClient.invalidateQueries({ queryKey: ['collaborations'] });
+      queryClient.invalidateQueries({ queryKey: ['payments'] });
+      queryClient.invalidateQueries({ queryKey: ['usage-rights'] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['content'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['analytics'] });
+      queryClient.invalidateQueries({ queryKey: ['finance-summary'] });
+
+      setCreatedItems(results);
+      if (results.length === 0) {
+        setCreateError(
+          'Include a brand name, deal details, PR box, or content idea so I know what to create.',
+        );
+      }
+    } catch (err: any) {
+      setCreateError(
+        err?.message || 'Could not create items. Please check your connection and try again.',
+      );
+    } finally {
+      setCreatingAll(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
             <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900">
-              AI Creator Assistant
+              AI Auto-Creator
             </h1>
-            <Badge variant="violet">Workspace-Scoped</Badge>
+            <Badge variant="violet">1-Tap Setup</Badge>
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            Generate hooks, draft brand negotiations, query your business data, and extract brand briefs.
+            Paste any brand DM, email, brief, PR message, or reel idea — AI creates everything automatically and you can edit anytime.
           </p>
         </div>
 
         <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+          <button
+            onClick={() => setTab('builder')}
+            className={cn(
+              'flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer',
+              tab === 'builder'
+                ? 'bg-violet-600 text-white'
+                : 'text-slate-600 hover:text-slate-900',
+            )}
+          >
+            <Wand2 className="h-3.5 w-3.5" />
+            Auto-Create
+          </button>
           <button
             onClick={() => setTab('chat')}
             className={cn(
@@ -347,18 +471,6 @@ export function AiAssistantPage() {
           >
             <MessageSquare className="h-3.5 w-3.5" />
             AI Chat
-          </button>
-          <button
-            onClick={() => setTab('brief')}
-            className={cn(
-              'flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer',
-              tab === 'brief'
-                ? 'bg-violet-600 text-white'
-                : 'text-slate-600 hover:text-slate-900',
-            )}
-          >
-            <FileSearch className="h-3.5 w-3.5" />
-            Brief Extractor
           </button>
           <button
             onClick={() => setTab('templates')}
@@ -374,6 +486,336 @@ export function AiAssistantPage() {
           </button>
         </div>
       </div>
+
+      {/* 1-TAP AI AUTO-CREATE TAB */}
+      {tab === 'builder' && (
+        <div className="space-y-5">
+          <Card className="p-5 sm:p-6 space-y-4 border-violet-200/80">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-bold text-slate-900">
+                Tell AI what happened or paste a brand message / brief
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-slate-400">Try example:</span>
+                {AUTO_EXAMPLES.map((ex) => (
+                  <button
+                    key={ex.label}
+                    type="button"
+                    onClick={() => {
+                      setBuilderInput(ex.text);
+                      setPlan(parseCreatorInput(ex.text));
+                      setCreatedItems([]);
+                      setCreateError(null);
+                    }}
+                    className="rounded-lg border border-violet-200 bg-violet-50/70 px-2.5 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-100 cursor-pointer"
+                  >
+                    {ex.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <textarea
+              rows={4}
+              value={builderInput}
+              onChange={(e) => setBuilderInput(e.target.value)}
+              placeholder="Example: Paid collab with Nykaa for 1 Reel + 2 Stories, ₹35,000 (50% advance, Net-15), publish 15 Jan, 30 days paid ads usage rights, 14 days exclusivity. Contact Ananya ananya@nykaa.com"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 text-sm text-slate-800 leading-relaxed focus:border-violet-500 focus:bg-white focus:outline-none"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-slate-500">
+                Creates Brand, Deal, Payment, Usage Rights, PR Box, Content & Task automatically — editable before or after!
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!builderInput.trim() || creatingAll}
+                  onClick={handlePreviewPlan}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-violet-600" />
+                  Preview & Edit First
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!builderInput.trim() || creatingAll}
+                  onClick={() => handleAutoCreate(plan ?? undefined)}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {creatingAll ? 'Creating...' : 'Auto-Create Everything'}
+                </Button>
+              </div>
+            </div>
+
+            {createError && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                {createError}
+              </div>
+            )}
+          </Card>
+
+          {/* Created Success Banner with Direct Edit Links */}
+          {createdItems.length > 0 && (
+            <Card className="border-emerald-200 bg-emerald-50/50 p-5 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-emerald-900">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                Created {createdItems.length} item{createdItems.length > 1 ? 's' : ''} in your workspace! Click any to view or edit manually:
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {createdItems.map((item, idx) => (
+                  <button
+                    key={`${item.kind}-${idx}`}
+                    type="button"
+                    onClick={() => navigate(item.route)}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-white px-3.5 py-2.5 text-left hover:border-violet-400 transition cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                        {item.kind}
+                      </span>
+                      <div className="truncate text-xs font-semibold text-slate-900">
+                        {item.label}
+                      </div>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-violet-600">
+                      Edit <ArrowRight className="h-3 w-3" />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          {/* Editable Preview Plan */}
+          {plan && createdItems.length === 0 && (
+            <Card className="p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <h2 className="font-display text-base font-bold text-slate-900">
+                    Review & Edit Before Creating
+                  </h2>
+                  <p className="text-xs text-slate-500">{plan.summary}</p>
+                </div>
+                <Button
+                  size="sm"
+                  disabled={creatingAll}
+                  onClick={() => handleAutoCreate(plan)}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {creatingAll ? 'Creating...' : 'Confirm & Create All'}
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {/* Brand & Deal */}
+                <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-900">
+                      1. Brand & Deal
+                    </span>
+                    <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={plan.createDeal}
+                        onChange={(e) =>
+                          setPlan({ ...plan, createDeal: e.target.checked })
+                        }
+                      />
+                      Create Deal
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                        Brand Name
+                      </label>
+                      <input
+                        value={plan.brandName}
+                        onChange={(e) =>
+                          setPlan({
+                            ...plan,
+                            brandName: e.target.value,
+                            createBrand: Boolean(e.target.value.trim()),
+                          })
+                        }
+                        placeholder="Enter brand name"
+                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                        Deal Type
+                      </label>
+                      <select
+                        value={plan.dealType}
+                        onChange={(e) =>
+                          setPlan({
+                            ...plan,
+                            dealType: e.target.value as AiBuildPlan['dealType'],
+                          })
+                        }
+                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="PAID">Paid</option>
+                        <option value="UGC">UGC</option>
+                        <option value="PR">PR</option>
+                        <option value="BARTER">Barter</option>
+                        <option value="AFFILIATE">Affiliate</option>
+                      </select>
+                    </div>
+                    <div className="col-span-2">
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                        Deliverables
+                      </label>
+                      <input
+                        value={plan.dealTitle}
+                        onChange={(e) =>
+                          setPlan({ ...plan, dealTitle: e.target.value })
+                        }
+                        placeholder="Enter deliverables"
+                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                        Amount (₹)
+                      </label>
+                      <input
+                        type="number"
+                        value={plan.amount}
+                        onChange={(e) =>
+                          setPlan({
+                            ...plan,
+                            amount: e.target.value,
+                            createPayment: Number(e.target.value) > 0,
+                          })
+                        }
+                        placeholder="Enter amount"
+                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                        Publish Date
+                      </label>
+                      <input
+                        type="date"
+                        value={plan.publishDate}
+                        onChange={(e) =>
+                          setPlan({
+                            ...plan,
+                            publishDate: e.target.value,
+                            contentScheduledDate: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Payment, Usage Rights, PR & Content */}
+                <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+                  <span className="text-xs font-bold text-slate-900">
+                    2. Linked Auto-Creations
+                  </span>
+                  <div className="space-y-2.5 text-xs">
+                    <label className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 cursor-pointer">
+                      <span className="flex items-center gap-2 font-medium text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={plan.createPayment}
+                          onChange={(e) =>
+                            setPlan({ ...plan, createPayment: e.target.checked })
+                          }
+                        />
+                        Payment Schedule
+                      </span>
+                      <span className="text-[11px] text-slate-500">
+                        {plan.amount ? `₹${Number(plan.amount).toLocaleString('en-IN')}` : 'No amount'}
+                        {plan.advanceAmount ? ` · ₹${Number(plan.advanceAmount).toLocaleString('en-IN')} adv` : ''}
+                      </span>
+                    </label>
+
+                    <label className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 cursor-pointer">
+                      <span className="flex items-center gap-2 font-medium text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={plan.createUsageRight}
+                          onChange={(e) =>
+                            setPlan({
+                              ...plan,
+                              createUsageRight: e.target.checked,
+                            })
+                          }
+                        />
+                        Usage Rights ({plan.rightType.replace('_', ' ')})
+                      </span>
+                      <span className="text-[11px] text-slate-500">
+                        {plan.usageDays}d · Excl {plan.exclusivityDays}d
+                      </span>
+                    </label>
+
+                    <label className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 cursor-pointer">
+                      <span className="flex items-center gap-2 font-medium text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={plan.createPrProduct}
+                          onChange={(e) =>
+                            setPlan({
+                              ...plan,
+                              createPrProduct: e.target.checked,
+                            })
+                          }
+                        />
+                        PR / Barter Box
+                      </span>
+                      <span className="truncate max-w-[140px] text-[11px] text-slate-500">
+                        {plan.prProductName}
+                      </span>
+                    </label>
+
+                    <label className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 cursor-pointer">
+                      <span className="flex items-center gap-2 font-medium text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={plan.createContent}
+                          onChange={(e) =>
+                            setPlan({ ...plan, createContent: e.target.checked })
+                          }
+                        />
+                        Content Studio Item
+                      </span>
+                      <span className="truncate max-w-[140px] text-[11px] text-slate-500">
+                        {plan.contentTitle}
+                      </span>
+                    </label>
+
+                    <label className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 cursor-pointer">
+                      <span className="flex items-center gap-2 font-medium text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={plan.createTask}
+                          onChange={(e) =>
+                            setPlan({ ...plan, createTask: e.target.checked })
+                          }
+                        />
+                        Reminder / Task
+                      </span>
+                      <span className="truncate max-w-[140px] text-[11px] text-slate-500">
+                        {plan.taskTitle || 'None'}
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </Card>
+          )}
+        </div>
+      )}
 
       {/* AI CHAT TAB */}
       {tab === 'chat' && (
@@ -481,85 +923,6 @@ export function AiAssistantPage() {
                 </button>
               ))}
             </div>
-          </Card>
-        </div>
-      )}
-
-      {/* BRAND BRIEF EXTRACTOR TAB */}
-      {tab === 'brief' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <Card className="p-5 space-y-4">
-            <div>
-              <h2 className="font-display text-base font-bold text-slate-900">
-                Paste Brand Brief or Email
-              </h2>
-              <p className="text-xs text-slate-500">
-                AI extracts deliverables, budget, deadlines, usage rights, and exclusivity for your review.
-              </p>
-            </div>
-            <textarea
-              rows={11}
-              value={briefText}
-              onChange={(e) => setBriefText(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 text-xs leading-relaxed focus:border-violet-500 focus:bg-white focus:outline-none"
-            />
-            <Button onClick={extractBrief} className="w-full">
-              <Sparkles className="h-4 w-4" />
-              Extract Campaign Details
-            </Button>
-          </Card>
-
-          <Card className="p-5 space-y-4">
-            <div>
-              <h2 className="font-display text-base font-bold text-slate-900">
-                Extracted Deal Preview
-              </h2>
-              <p className="text-xs text-slate-500">
-                Review before creating a collaboration and auto-scheduling reminders.
-              </p>
-            </div>
-
-            {extracted ? (
-              <div className="space-y-3">
-                {(
-                  [
-                    ['Brand', extracted.brand],
-                    ['Campaign', extracted.campaign],
-                    ['Deliverables', extracted.deliverables],
-                    ['Budget / Payment', extracted.budget],
-                    ['Submission Deadline', extracted.submissionDeadline],
-                    ['Publish Deadline', extracted.publishDeadline],
-                    ['Usage Rights', extracted.usageRights],
-                    ['Exclusivity', extracted.exclusivity],
-                  ] as const
-                ).map(([label, val]) => (
-                  <div
-                    key={label}
-                    className="flex items-start justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2.5 text-xs"
-                  >
-                    <span className="font-semibold text-slate-500">{label}</span>
-                    <span className="font-bold text-slate-900 text-right">
-                      {val}
-                    </span>
-                  </div>
-                ))}
-                <Button
-                  className="w-full mt-2"
-                  onClick={() =>
-                    navigate('/collaborations?new=1', {
-                      state: { extractedBrief: extracted },
-                    })
-                  }
-                >
-                  Create Brand Deal from Brief
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </div>
-            ) : (
-              <div className="py-16 text-center text-xs text-slate-400">
-                Click <strong>Extract Campaign Details</strong> to parse deliverables, deadlines, and terms.
-              </div>
-            )}
           </Card>
         </div>
       )}

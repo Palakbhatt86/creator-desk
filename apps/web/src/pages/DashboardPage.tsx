@@ -192,6 +192,14 @@ export function DashboardPage() {
           <Button
             variant="secondary"
             size="sm"
+            onClick={() => navigate('/ai-assistant')}
+          >
+            <Sparkles className="h-4 w-4 text-violet-600" />
+            AI Auto-Create
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => navigate('/content?new=1')}
           >
             <Plus className="h-4 w-4 text-violet-600" />
