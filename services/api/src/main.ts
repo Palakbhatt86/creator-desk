@@ -9,12 +9,31 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api/v1');
 
-  const corsOrigins = process.env.CORS_ORIGINS
-    ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim())
-    : true;
+  const configuredOrigins = process.env.CORS_ORIGINS
+    ? process.env.CORS_ORIGINS.split(',')
+        .map((o) => o.trim().replace(/\/+$/, ''))
+        .filter(Boolean)
+    : [];
 
   app.enableCors({
-    origin: corsOrigins,
+    origin: (
+      origin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
+      if (!origin) return callback(null, true);
+      const clean = origin.replace(/\/+$/, '');
+      if (
+        configuredOrigins.includes('*') ||
+        configuredOrigins.includes(clean) ||
+        /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(clean) ||
+        /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+)(:\d+)?$/i.test(
+          clean,
+        )
+      ) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
     credentials: true,
   });
 
@@ -39,7 +58,7 @@ async function bootstrap() {
   SwaggerModule.setup('api/docs', app, document);
 
   const port = Number(process.env.PORT || 3000);
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
   console.log(`Creator Desk API running on http://localhost:${port}/api/v1`);
   console.log(`Swagger docs available at http://localhost:${port}/api/docs`);
 }

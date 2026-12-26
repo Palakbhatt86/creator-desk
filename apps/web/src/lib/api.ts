@@ -1,6 +1,16 @@
 import { useAuthStore } from '@/store/authStore';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
+function resolveApiBase(): string {
+  const raw = (import.meta.env.VITE_API_URL || '').trim();
+  if (!raw) return '/api/v1';
+  const cleaned = raw.replace(/\/+$/, '');
+  if (/^https?:\/\//i.test(cleaned) && !cleaned.endsWith('/api/v1')) {
+    return `${cleaned}/api/v1`;
+  }
+  return cleaned;
+}
+
+const API_BASE = resolveApiBase();
 
 export class ApiError extends Error {
   status: number;
@@ -25,7 +35,15 @@ export async function apiFetch<T>(
     headers.set('Authorization', `Bearer ${accessToken}`);
   }
 
-  let res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  } catch {
+    throw new ApiError(
+      'Cannot reach the Creator Desk API server. If hosted on Render Free tier, wait 30 seconds for it to wake up and try again.',
+      0,
+    );
+  }
 
   if (res.status === 401 && refreshToken && !path.startsWith('/auth/')) {
     const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
@@ -57,5 +75,12 @@ export async function apiFetch<T>(
   }
 
   if (res.status === 204) return undefined as T;
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new ApiError(
+      'API URL is not configured properly (received HTML instead of JSON). Make sure VITE_API_URL is set to your Render API URL in Vercel and redeploy.',
+      res.status,
+    );
+  }
   return res.json() as Promise<T>;
 }
