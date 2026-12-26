@@ -119,6 +119,7 @@ export function CollaborationsPage() {
     collaborations: demoDeals,
     setCollaborations: setDemoDeals,
     brands: storeBrands,
+    setBrands: setStoreBrands,
     usageRights: demoRights,
     setUsageRights: setDemoRights,
     payments: demoPayments,
@@ -142,6 +143,7 @@ export function CollaborationsPage() {
   // Create Deal Form
   const [form, setForm] = useState({
     brandId: searchParams.get('brandId') || '',
+    newBrandName: '',
     collabCode: '',
     title: '',
     type: 'PAID' as CollaborationRecord['type'],
@@ -291,6 +293,42 @@ export function CollaborationsPage() {
       const offered = form.offeredAmount
         ? Number(form.offeredAmount)
         : undefined;
+
+      // Resolve or auto-create brand inline so the user never has to leave this modal
+      let resolvedBrandId = form.brandId || brands[0]?.id || '';
+      let resolvedBrandObj = brands.find((b) => b.id === resolvedBrandId);
+      const typedBrand = form.newBrandName.trim();
+
+      if (typedBrand) {
+        if (isDemoMode) {
+          const createdBrand: BrandRecord = {
+            id: `br-${Date.now()}`,
+            name: typedBrand,
+            relationshipStatus: 'ACTIVE',
+          };
+          setStoreBrands((prev) => [createdBrand, ...prev]);
+          resolvedBrandId = createdBrand.id;
+          resolvedBrandObj = createdBrand;
+        } else {
+          const createdBrand = await apiFetch<BrandRecord>(
+            `/workspaces/${activeWorkspaceId}/brands`,
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                name: typedBrand,
+                relationshipStatus: 'ACTIVE',
+              }),
+            },
+          );
+          resolvedBrandId = createdBrand.id;
+          resolvedBrandObj = createdBrand;
+        }
+      }
+
+      if (!resolvedBrandId) {
+        throw new Error('Please select a brand or enter a new brand name.');
+      }
+
       const trackerMeta = {
         source: form.source || undefined,
         sourceUrl: form.sourceUrl.trim() || undefined,
@@ -304,7 +342,7 @@ export function CollaborationsPage() {
         futureCollab: form.futureCollab || undefined,
       };
       const payload = {
-        brandId: form.brandId || brands[0]?.id,
+        brandId: resolvedBrandId,
         collabCode: form.collabCode.trim() || undefined,
         title: form.title.trim(),
         type: form.type,
@@ -332,7 +370,9 @@ export function CollaborationsPage() {
 
       if (isDemoMode) {
         const brandObj =
-          brands.find((b) => b.id === payload.brandId) || brands[0];
+          resolvedBrandObj ||
+          brands.find((b) => b.id === payload.brandId) ||
+          brands[0];
         const newId = `col-${Date.now()}`;
         const created: CollaborationRecord = {
           id: newId,
@@ -455,6 +495,7 @@ export function CollaborationsPage() {
       }
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['brands'] });
       queryClient.invalidateQueries({ queryKey: ['collaborations'] });
       queryClient.invalidateQueries({ queryKey: ['payments'] });
       queryClient.invalidateQueries({ queryKey: ['usage-rights'] });
@@ -464,6 +505,7 @@ export function CollaborationsPage() {
       setShowMoreFields(false);
       setForm({
         brandId: brands[0]?.id || '',
+        newBrandName: '',
         collabCode: '',
         title: '',
         type: 'PAID',
@@ -2003,18 +2045,50 @@ export function CollaborationsPage() {
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Brand
             </label>
-            <select
-              required
-              value={form.brandId}
-              onChange={(e) => setForm({ ...form, brandId: e.target.value })}
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
-            >
-              {brands.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+            {brands.length > 0 && !form.newBrandName ? (
+              <div className="space-y-2">
+                <select
+                  value={form.brandId || brands[0]?.id || ''}
+                  onChange={(e) => setForm({ ...form, brandId: e.target.value })}
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+                >
+                  {brands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  value={form.newBrandName}
+                  onChange={(e) =>
+                    setForm({ ...form, newBrandName: e.target.value })
+                  }
+                  placeholder="Or type a new brand name to add it instantly"
+                  className="w-full rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-3.5 py-2 text-xs focus:border-violet-500 focus:bg-white focus:outline-none"
+                />
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <input
+                  required
+                  value={form.newBrandName}
+                  onChange={(e) =>
+                    setForm({ ...form, newBrandName: e.target.value })
+                  }
+                  placeholder="Enter brand name (e.g. Nykaa, Dot & Key)"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
+                />
+                {brands.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, newBrandName: '' })}
+                    className="text-[11px] font-semibold text-violet-600 hover:underline cursor-pointer"
+                  >
+                    ← Pick from saved brands
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <div>

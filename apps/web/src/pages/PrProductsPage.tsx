@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Gift,
@@ -32,6 +33,7 @@ const CAT_LABELS: Record<
 };
 
 export function PrProductsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { activeWorkspaceId, isDemoMode } = useAuthStore();
 
@@ -39,16 +41,18 @@ export function PrProductsPage() {
     products: demoProducts,
     setProducts: setDemoProducts,
     brands: storeBrands,
+    setBrands: setStoreBrands,
   } = useWorkspaceDataStore();
   const [catFilter, setCatFilter] = useState<string>('ALL');
   const [deliveryFilter, setDeliveryFilter] = useState<'ALL' | 'TRANSIT' | 'DELIVERED'>('ALL');
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(searchParams.get('new') === '1');
   const [showPrDetails, setShowPrDetails] = useState(false);
 
   const [form, setForm] = useState({
     name: '',
     category: 'PR_PACKAGE' as ProductRecord['category'],
     brandId: '',
+    newBrandName: '',
     estimatedValue: '',
     trackingNumber: '',
     expectedDeliveryDate: new Date(Date.now() + 3 * 86400000)
@@ -103,6 +107,32 @@ export function PrProductsPage() {
 
   const createMutation = useMutation({
     mutationFn: async () => {
+      let resolvedBrandId = form.brandId || brands[0]?.id || undefined;
+      const typedBrand = form.newBrandName.trim();
+      if (typedBrand) {
+        if (isDemoMode) {
+          const createdBrand: BrandRecord = {
+            id: `br-${Date.now()}`,
+            name: typedBrand,
+            relationshipStatus: 'ACTIVE',
+          };
+          setStoreBrands((prev) => [createdBrand, ...prev]);
+          resolvedBrandId = createdBrand.id;
+        } else {
+          const createdBrand = await apiFetch<BrandRecord>(
+            `/workspaces/${activeWorkspaceId}/brands`,
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                name: typedBrand,
+                relationshipStatus: 'ACTIVE',
+              }),
+            },
+          );
+          resolvedBrandId = createdBrand.id;
+        }
+      }
+
       const trackerMeta = {
         collabCode: form.collabCode.trim() || undefined,
         quantity: form.quantity ? Number(form.quantity) : 1,
@@ -118,7 +148,7 @@ export function PrProductsPage() {
       const payload = {
         name: form.name.trim(),
         category: form.category,
-        brandId: form.brandId || undefined,
+        brandId: resolvedBrandId,
         estimatedValue: form.estimatedValue
           ? Number(form.estimatedValue)
           : undefined,
@@ -148,13 +178,19 @@ export function PrProductsPage() {
       });
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['brands'] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
       setCreateOpen(false);
       setShowPrDetails(false);
+      if (searchParams.get('new')) {
+        searchParams.delete('new');
+        setSearchParams(searchParams);
+      }
       setForm({
         name: '',
         category: 'PR_PACKAGE',
         brandId: brands[0]?.id || '',
+        newBrandName: '',
         estimatedValue: '',
         trackingNumber: '',
         expectedDeliveryDate: new Date(Date.now() + 3 * 86400000)
@@ -483,17 +519,38 @@ export function PrProductsPage() {
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Brand
               </label>
-              <select
-                value={form.brandId}
-                onChange={(e) => setForm({ ...form, brandId: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
-              >
-                {brands.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
+              {brands.length > 0 && !form.newBrandName ? (
+                <div className="space-y-1.5">
+                  <select
+                    value={form.brandId || brands[0]?.id || ''}
+                    onChange={(e) => setForm({ ...form, brandId: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  >
+                    {brands.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    value={form.newBrandName}
+                    onChange={(e) =>
+                      setForm({ ...form, newBrandName: e.target.value })
+                    }
+                    placeholder="Or type a new brand name"
+                    className="w-full rounded-lg border border-dashed border-slate-300 bg-slate-50/60 px-2.5 py-1.5 text-[11px]"
+                  />
+                </div>
+              ) : (
+                <input
+                  value={form.newBrandName}
+                  onChange={(e) =>
+                    setForm({ ...form, newBrandName: e.target.value })
+                  }
+                  placeholder="Enter brand name"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              )}
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">

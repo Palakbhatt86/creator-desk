@@ -280,13 +280,71 @@ export function DashboardPage() {
         </Card>
       </div>
 
+      {/* Guided 3-Step Quick Start for brand-new workspaces */}
+      {totalBrandsCount === 0 && activeDeals === 0 && contentItems.length === 0 && (
+        <Card className="border-violet-200/80 bg-gradient-to-br from-violet-50/80 via-white to-indigo-50/60 p-5 sm:p-6">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-700">
+                <Sparkles className="h-3.5 w-3.5" />
+                Quick Start — 3 easy steps
+              </div>
+              <h2 className="mt-1 font-display text-lg font-bold text-slate-900">
+                Start tracking your creator business in 30 seconds
+              </h2>
+            </div>
+          </div>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {[
+              {
+                step: '1',
+                title: 'Add your first Brand Deal',
+                desc: 'Paid, UGC, or Barter — type any brand name right in the form',
+                to: '/collaborations?new=1',
+              },
+              {
+                step: '2',
+                title: 'Save a Content Idea',
+                desc: 'Capture your next Reel, hook, or script before you forget',
+                to: '/content?new=1',
+              },
+              {
+                step: '3',
+                title: 'Log a PR Box',
+                desc: 'Track incoming packages, values & posting deadlines',
+                to: '/pr-products?new=1',
+              },
+            ].map((item) => (
+              <button
+                key={item.step}
+                type="button"
+                onClick={() => navigate(item.to)}
+                className="flex items-start gap-3 rounded-xl border border-slate-200/90 bg-white p-3.5 text-left transition hover:border-violet-400 hover:shadow-sm cursor-pointer"
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-violet-600 text-xs font-bold text-white">
+                  {item.step}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-slate-900">
+                    {item.title}
+                  </div>
+                  <div className="mt-0.5 text-xs text-slate-500 leading-snug">
+                    {item.desc}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
+
       {/* Compact Collab Hub KPI Strip (Matches all 8 Workbook Dashboard Metrics) */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
         {[
           { label: 'Total Brands', value: String(totalBrandsCount), to: '/brands' },
           { label: 'Confirmed Deals', value: String(confirmedDealsCount), to: '/collaborations' },
           { label: 'Paid Collabs', value: String(paidCollabsCount), to: '/collaborations' },
-          { label: 'PR / Barter', value: formatINR(prBarterValue, currency), to: '/pr' },
+          { label: 'PR / Barter', value: formatINR(prBarterValue, currency), to: '/pr-products' },
           { label: 'Follow-ups Due', value: String(followUpsDueCount), to: '/tasks' },
           { label: 'Content to Post', value: String(contentToPostCount), to: '/content' },
         ].map((kpi) => (
@@ -337,6 +395,11 @@ export function DashboardPage() {
           </form>
 
           <div className="space-y-2">
+            {tasks.length === 0 && (
+              <div className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-xs text-slate-400">
+                No tasks yet — type anything above and press Enter.
+              </div>
+            )}
             {tasks.map((task) => (
               <button
                 key={task.id}
@@ -393,6 +456,28 @@ export function DashboardPage() {
           </div>
 
           <div className="space-y-2.5">
+            {upcomingPosts.length === 0 && upcomingDeliverables.length === 0 && (
+              <div className="rounded-xl border border-dashed border-slate-200 py-8 text-center">
+                <p className="text-xs font-medium text-slate-500">
+                  Nothing scheduled yet — you’re all clear!
+                </p>
+                <div className="mt-3 flex items-center justify-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => navigate('/content?new=1')}
+                  >
+                    + Plan a Post
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => navigate('/collaborations?new=1')}
+                  >
+                    + Add Deal
+                  </Button>
+                </div>
+              </div>
+            )}
             {upcomingPosts.map((item) => (
               <div
                 key={item.id}

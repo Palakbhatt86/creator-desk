@@ -36,23 +36,23 @@ import { Button, Modal } from '@/components/ui/primitives';
 
 const PRIMARY_NAV = [
   { to: '/', label: 'Home', icon: Home },
-  { to: '/content', label: 'Content', icon: Clapperboard },
-  { to: '/calendar', label: 'Calendar', icon: CalendarDays },
   { to: '/collaborations', label: 'Brand Deals', icon: Briefcase },
+  { to: '/content', label: 'Content', icon: Clapperboard },
   { to: '/finance', label: 'Money', icon: Wallet },
   { to: '/pr-products', label: 'PR Boxes', icon: Gift },
   { to: '/tasks', label: 'Reminders', icon: Bell, badge: '3' },
-  { to: '/ai-assistant', label: 'AI Helper', icon: Sparkles },
 ];
 
 const MORE_NAV = [
+  { to: '/calendar', label: 'Calendar', icon: CalendarDays },
+  { to: '/ai-assistant', label: 'AI Helper', icon: Sparkles },
   { to: '/scripts', label: 'Scripts & Hooks', icon: FileText },
   { to: '/brands', label: 'Brand Directory', icon: Building2 },
   { to: '/invoices', label: 'Invoices', icon: Wallet },
-  { to: '/social-accounts', label: 'Social Accounts', icon: Share2 },
-  { to: '/files', label: 'Files & Contracts', icon: FolderOpen },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
   { to: '/media-kit', label: 'Media Kit', icon: IdCard },
+  { to: '/social-accounts', label: 'Social Accounts', icon: Share2 },
+  { to: '/files', label: 'Files & Contracts', icon: FolderOpen },
   { to: '/integrations', label: 'Integrations', icon: Plug },
   { to: '/team', label: 'Team & Roles', icon: Users },
   { to: '/settings', label: 'Settings', icon: Settings },
@@ -514,7 +514,7 @@ export function AppShell() {
               desc: 'Track a package',
               icon: Gift,
               color: 'bg-emerald-50 text-emerald-600',
-              to: '/pr-products',
+              to: '/pr-products?new=1',
             },
           ].map((opt) => {
             const Icon = opt.icon;
