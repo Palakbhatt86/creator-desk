@@ -16,44 +16,36 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useWorkspaceDataStore } from '@/store/workspaceDataStore';
-import { computeFinanceSummary } from '@/lib/calculations';
 import { apiFetch } from '@/lib/api';
 import { formatINR, formatShortDate } from '@/lib/utils';
 import { Badge, Button, Card } from '@/components/ui/primitives';
-import { type ContentItemRecord, type DEMO_DASHBOARD } from '@/data/demoData';
+import {
+  type ContentItemRecord,
+  type DEMO_DASHBOARD,
+  type FollowUpRecord,
+} from '@/data/demoData';
 
 export function DashboardPage() {
   const navigate = useNavigate();
-  const { user, activeWorkspaceId, workspaces, isDemoMode } = useAuthStore();
+  const { user, activeWorkspaceId, workspaces } = useAuthStore();
   const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
   const currency = activeWs?.currency || 'INR';
 
-  const {
-    brands,
-    collaborations,
-    payments,
-    expenses,
-    affiliates,
-    products,
-    followUps,
-    contentItems: storeContent,
-    tasks,
-    setTasks,
-  } = useWorkspaceDataStore();
+  const { expenses, tasks, setTasks } = useWorkspaceDataStore();
 
   const [quickTask, setQuickTask] = useState('');
 
   const { data: apiDashboard } = useQuery({
-    queryKey: ['dashboard', activeWorkspaceId, isDemoMode],
+    queryKey: ['dashboard', activeWorkspaceId],
     queryFn: () =>
       apiFetch<typeof DEMO_DASHBOARD>(
         `/workspaces/${activeWorkspaceId}/dashboard`,
       ),
-    enabled: !isDemoMode && !!activeWorkspaceId,
+    enabled: !!activeWorkspaceId,
   });
 
   const { data: apiFinanceSummary } = useQuery({
-    queryKey: ['finance-summary', activeWorkspaceId, isDemoMode],
+    queryKey: ['finance-summary', activeWorkspaceId],
     queryFn: () =>
       apiFetch<{
         bookedRevenue: number;
@@ -64,97 +56,56 @@ export function DashboardPage() {
         barterValue: number;
         overdueCount: number;
       }>(`/workspaces/${activeWorkspaceId}/finance/summary`),
-    enabled: !isDemoMode && !!activeWorkspaceId,
+    enabled: !!activeWorkspaceId,
   });
 
   const { data: apiContent } = useQuery({
-    queryKey: ['content', activeWorkspaceId, isDemoMode],
+    queryKey: ['content', activeWorkspaceId],
     queryFn: () =>
       apiFetch<ContentItemRecord[]>(
         `/workspaces/${activeWorkspaceId}/content`,
       ),
-    enabled: !isDemoMode && !!activeWorkspaceId,
+    enabled: !!activeWorkspaceId,
   });
 
-  const fin = computeFinanceSummary(
-    payments,
-    expenses,
-    affiliates,
-    products,
-    collaborations,
-  );
+  const { data: apiFollowUps } = useQuery({
+    queryKey: ['follow-ups', activeWorkspaceId],
+    queryFn: () =>
+      apiFetch<FollowUpRecord[]>(`/workspaces/${activeWorkspaceId}/follow-ups`),
+    enabled: !!activeWorkspaceId,
+  });
 
-  const liveActiveDeals = collaborations.filter(
-    (c) => !['COMPLETED', 'REJECTED', 'CANCELLED'].includes(c.stage),
-  ).length;
+  const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+  const overallEarned =
+    apiFinanceSummary?.receivedRevenue ?? apiDashboard?.receivedRevenue ?? 0;
+  const monthlyEarned =
+    apiFinanceSummary?.monthlyRevenue ?? apiDashboard?.monthlyEarnings ?? 0;
+  const pendingPayments =
+    apiFinanceSummary?.outstandingRevenue ?? apiDashboard?.pendingPayments ?? 0;
+  const overdueAmount = apiFinanceSummary?.overdueAmount ?? 0;
+  const liveNetProfit = Math.max(0, overallEarned - totalExpenses);
+  const activeDeals = apiDashboard?.activeDeals ?? 0;
+  const pendingDeliverables = apiDashboard?.pendingDeliverables ?? 0;
+  const upcomingDeliverables = apiDashboard?.upcomingDeliverables ?? [];
 
-  const liveUpcomingDeliverables = collaborations
-    .flatMap((c) =>
-      c.deliverables
-        .filter((d) => d.status !== 'PUBLISHED')
-        .map((d) => ({
-          id: d.id,
-          title: d.title,
-          brandName: c.brand.name,
-          submissionDeadline: d.submissionDeadline,
-          publishDeadline: d.publishDeadline,
-        })),
-    )
-    .slice(0, 3);
-
-  const overallEarned = isDemoMode
-    ? fin.overallCashEarned
-    : (apiFinanceSummary?.receivedRevenue ?? apiDashboard?.receivedRevenue ?? 0);
-  const monthlyEarned = isDemoMode
-    ? fin.monthlyEarnings
-    : (apiFinanceSummary?.monthlyRevenue ?? apiDashboard?.monthlyEarnings ?? 0);
-  const pendingPayments = isDemoMode
-    ? fin.pendingPayments
-    : (apiFinanceSummary?.outstandingRevenue ?? apiDashboard?.pendingPayments ?? 0);
-  const overdueAmount = isDemoMode
-    ? fin.overduePayments
-    : (apiFinanceSummary?.overdueAmount ?? 0);
-  const liveNetProfit = Math.max(0, overallEarned - fin.totalExpenses);
-  const activeDeals = isDemoMode
-    ? liveActiveDeals
-    : (apiDashboard?.activeDeals ?? 0);
-  const pendingDeliverables = isDemoMode
-    ? liveUpcomingDeliverables.length
-    : (apiDashboard?.pendingDeliverables ?? 0);
-  const upcomingDeliverables = isDemoMode
-    ? liveUpcomingDeliverables
-    : (apiDashboard?.upcomingDeliverables ?? []);
-
-  const contentItems = isDemoMode ? storeContent : (apiContent ?? []);
+  const contentItems = apiContent ?? [];
   const upcomingPosts = contentItems
     .filter((c) => c.status !== 'PUBLISHED' && c.scheduledAt)
     .slice(0, 4);
 
-  const totalBrandsCount = isDemoMode
-    ? brands.length
-    : (apiDashboard?.totalBrands ?? 0);
-  const confirmedDealsCount = isDemoMode
-    ? collaborations.filter((c) =>
-        [
-          'CONFIRMED',
-          'IN_PROGRESS',
-          'DRAFT_SUBMITTED',
-          'APPROVAL',
-          'PUBLISHED',
-          'PAYMENT_PENDING',
-          'COMPLETED',
-        ].includes(c.stage),
-      ).length
-    : Object.entries(apiDashboard?.pipelineCounts ?? {})
-        .filter(([k]) => !['INQUIRY', 'NEGOTIATION', 'REJECTED', 'CANCELLED'].includes(k))
-        .reduce((s, [, v]) => s + Number(v || 0), 0);
-  const paidCollabsCount = isDemoMode
-    ? collaborations.filter((c) => c.type === 'PAID' || c.type === 'UGC').length
-    : (apiDashboard?.totalDeals ?? 0);
-  const prBarterValue = isDemoMode
-    ? fin.totalPrBarterValue
-    : (apiFinanceSummary?.barterValue ?? apiDashboard?.barterValue ?? 0);
-  const followUpsDueCount = followUps.filter((f) => f.status === 'PENDING').length;
+  const totalBrandsCount = apiDashboard?.totalBrands ?? 0;
+  const confirmedDealsCount = Object.entries(apiDashboard?.pipelineCounts ?? {})
+    .filter(
+      ([k]) =>
+        !['INQUIRY', 'NEGOTIATION', 'REJECTED', 'CANCELLED'].includes(k),
+    )
+    .reduce((s, [, v]) => s + Number(v || 0), 0);
+  const paidCollabsCount = apiDashboard?.totalDeals ?? 0;
+  const prBarterValue =
+    apiFinanceSummary?.barterValue ?? apiDashboard?.barterValue ?? 0;
+  const followUpsDueCount = (apiFollowUps ?? []).filter(
+    (f) => f.status === 'PENDING',
+  ).length;
   const contentToPostCount = contentItems.filter(
     (c) => c.status !== 'PUBLISHED' && c.status !== 'ARCHIVED',
   ).length;

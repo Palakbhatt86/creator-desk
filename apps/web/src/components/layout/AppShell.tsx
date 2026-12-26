@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   Home,
   CalendarDays,
@@ -29,10 +30,10 @@ import {
   Download,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
-import { useWorkspaceDataStore } from '@/store/workspaceDataStore';
 import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Button, Modal } from '@/components/ui/primitives';
+import { type ReminderRecord } from '@/data/demoData';
 
 const PRIMARY_NAV = [
   { to: '/', label: 'Home', icon: Home },
@@ -69,12 +70,15 @@ export function AppShell() {
     isDemoMode,
     logout,
   } = useAuthStore();
-  const openRemindersCount = useWorkspaceDataStore(
-    (s) =>
-      s.reminders.filter(
-        (r) => r.status !== 'COMPLETED' && r.status !== 'DISMISSED',
-      ).length,
-  );
+  const { data: apiReminders } = useQuery({
+    queryKey: ['reminders', activeWorkspaceId],
+    queryFn: () =>
+      apiFetch<ReminderRecord[]>(`/workspaces/${activeWorkspaceId}/reminders`),
+    enabled: !!activeWorkspaceId,
+  });
+  const openRemindersCount = (apiReminders ?? []).filter(
+    (r) => r.status !== 'COMPLETED' && r.status !== 'DISMISSED',
+  ).length;
 
   const [wsOpen, setWsOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);

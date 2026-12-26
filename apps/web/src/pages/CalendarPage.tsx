@@ -3,15 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
-import { useWorkspaceDataStore } from '@/store/workspaceDataStore';
 import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Badge, Button, Card } from '@/components/ui/primitives';
-import {
-  DEMO_CONTENT,
-  DEMO_DASHBOARD,
-  type ContentItemRecord,
-} from '@/data/demoData';
+import { type ContentItemRecord } from '@/data/demoData';
 
 interface CalendarEvent {
   id: string;
@@ -26,7 +21,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export function CalendarPage() {
   const navigate = useNavigate();
-  const { activeWorkspaceId, isDemoMode } = useAuthStore();
+  const { activeWorkspaceId } = useAuthStore();
 
   const [currentMonth, setCurrentMonth] = useState(() => {
     const now = new Date();
@@ -34,30 +29,15 @@ export function CalendarPage() {
   });
   const [filter, setFilter] = useState<'all' | 'content' | 'deliverable'>('all');
 
-  const { contentItems: storeContents, collaborations: storeDeals } =
-    useWorkspaceDataStore();
-
   const { data: calData } = useQuery({
-    queryKey: ['calendar', activeWorkspaceId, isDemoMode, storeContents.length, storeDeals.length],
-    queryFn: async () => {
-      if (isDemoMode || !activeWorkspaceId) {
-        return {
-          contents: storeContents,
-          deliverables: storeDeals.flatMap((c) =>
-            c.deliverables.map((d) => ({
-              ...d,
-              brandName: c.brand.name,
-            })),
-          ),
-          tasks: [],
-        };
-      }
-      return apiFetch<{
+    queryKey: ['calendar', activeWorkspaceId],
+    queryFn: () =>
+      apiFetch<{
         contents: ContentItemRecord[];
         deliverables: any[];
         tasks: any[];
-      }>(`/workspaces/${activeWorkspaceId}/content/calendar`);
-    },
+      }>(`/workspaces/${activeWorkspaceId}/content/calendar`),
+    enabled: !!activeWorkspaceId,
   });
 
   const events: CalendarEvent[] = useMemo(() => {

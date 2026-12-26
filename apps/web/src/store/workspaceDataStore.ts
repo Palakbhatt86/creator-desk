@@ -1,18 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
-  DEMO_AGENDA_TASKS,
-  DEMO_BRANDS,
-  DEMO_COLLABORATIONS,
-  DEMO_CONTENT,
-  DEMO_FOLLOW_UPS,
-  DEMO_INVOICES,
-  DEMO_PAYMENTS,
-  DEMO_PRODUCTS,
-  DEMO_REMINDERS,
-  DEMO_SCRIPTS,
-  DEMO_SERIES,
-  DEMO_USAGE_RIGHTS,
   type BrandRecord,
   type CollaborationRecord,
   type ContentItemRecord,
@@ -54,88 +42,6 @@ export interface WorkspacePrefs {
   autoCancelOnComplete: boolean;
   deadlineDaysBefore: string;
 }
-
-const INITIAL_EXPENSES: ExpenseRecord[] = [
-  {
-    id: 'exp-1',
-    title: 'Freelance Video Editor (4 Reels)',
-    category: 'Editor',
-    amount: 6000,
-    date: new Date(Date.now() - 5 * 86400000).toISOString(),
-  },
-  {
-    id: 'exp-2',
-    title: 'CapCut Pro + Canva Pro Monthly',
-    category: 'Software',
-    amount: 1499,
-    date: new Date(Date.now() - 9 * 86400000).toISOString(),
-  },
-  {
-    id: 'exp-3',
-    title: 'Shoot Props & Studio Backdrop',
-    category: 'Props & Gear',
-    amount: 3200,
-    date: new Date(Date.now() - 14 * 86400000).toISOString(),
-  },
-];
-
-const INITIAL_AFFILIATES: AffiliateRecord[] = [
-  {
-    id: 'aff-1',
-    platform: 'Nykaa Affiliate',
-    code: 'PALAK15',
-    link: 'https://nykaa.com',
-    commission: 8400,
-    status: 'ACTIVE',
-  },
-  {
-    id: 'aff-2',
-    platform: 'Wishlink Storefront',
-    code: 'wishlink.com/palak',
-    link: 'https://wishlink.com',
-    commission: 11200,
-    status: 'ACTIVE',
-  },
-  {
-    id: 'aff-3',
-    platform: 'Amazon Influencer Store',
-    code: 'amazon.in/shop/palak',
-    link: 'https://amazon.in',
-    commission: 4600,
-    status: 'ACTIVE',
-  },
-];
-
-const INITIAL_INSPO: InspoRecord[] = [
-  {
-    id: 'in-1',
-    title: 'Fast Match-Cut Lip Liner Transition (Trending Audio)',
-    vibe: 'Lip Combo',
-    kind: 'Audio',
-    url: 'https://instagram.com/reels',
-  },
-  {
-    id: 'in-2',
-    title: 'Aesthetic Morning Coffee + GRWM Voiceover Pacing',
-    vibe: 'GRWM',
-    kind: 'Inspo Reel',
-    url: 'https://instagram.com/reels',
-  },
-  {
-    id: 'in-3',
-    title: 'ASMR PR Box Unboxing — Overhead Desk Angle',
-    vibe: 'PR Diaries',
-    kind: 'Inspo Reel',
-    url: 'https://instagram.com/reels',
-  },
-  {
-    id: 'in-4',
-    title: 'Sped-up Desi Yapping BGM (Low Volume Loop)',
-    vibe: 'Yapping',
-    kind: 'Audio',
-    url: 'https://instagram.com/reels',
-  },
-];
 
 const INITIAL_PREFS: WorkspacePrefs = {
   inApp: true,

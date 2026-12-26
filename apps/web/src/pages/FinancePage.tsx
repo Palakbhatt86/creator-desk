@@ -26,6 +26,7 @@ import {
   type CollaborationRecord,
   type InvoiceRecord,
   type PaymentRecord,
+  type ProductRecord,
 } from '@/data/demoData';
 
 const PAY_STATUS_VARIANT: Record<
@@ -148,9 +149,17 @@ export function FinancePage({
     enabled: !isDemoMode && !!activeWorkspaceId,
   });
 
-  const payments = isDemoMode ? storePayments : (apiPayments ?? []);
-  const invoices = isDemoMode ? storeInvoices : (apiInvoices ?? []);
-  const deals = isDemoMode ? storeDeals : (apiDeals ?? []);
+  const { data: apiProducts } = useQuery({
+    queryKey: ['products', activeWorkspaceId],
+    queryFn: () =>
+      apiFetch<ProductRecord[]>(`/workspaces/${activeWorkspaceId}/products`),
+    enabled: !!activeWorkspaceId,
+  });
+
+  const payments = apiPayments ?? [];
+  const invoices = apiInvoices ?? [];
+  const deals = apiDeals ?? [];
+  const products = apiProducts ?? [];
 
   const paidPaymentsCount = payments.filter((p) => p.status === 'PAID').length;
   const pendingPaymentsCount = payments.length - paidPaymentsCount;
@@ -165,7 +174,7 @@ export function FinancePage({
     payments,
     expenses,
     affiliates,
-    storeProducts,
+    products,
     deals,
   );
   const totalGross = fin.grossBooked;

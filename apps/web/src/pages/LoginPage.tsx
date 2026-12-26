@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/primitives';
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { setSession, enterDemoMode } = useAuthStore();
+  const { setSession } = useAuthStore();
 
   const [mode, setMode] = useState<'login' | 'register'>('register');
   const [name, setName] = useState('');
@@ -50,11 +50,6 @@ export function LoginPage() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleDemo = () => {
-    enterDemoMode();
-    navigate('/');
   };
 
   return (

@@ -20,8 +20,6 @@ import {
   YAxis,
 } from 'recharts';
 import { useAuthStore } from '@/store/authStore';
-import { useWorkspaceDataStore } from '@/store/workspaceDataStore';
-import { computeAnalytics } from '@/lib/calculations';
 import { apiFetch } from '@/lib/api';
 import { cn, formatINR, formatShortDate } from '@/lib/utils';
 import { Badge, Button, Card, Modal } from '@/components/ui/primitives';
@@ -49,35 +47,18 @@ interface AnalyticsData {
   };
 }
 
-const DEMO_ANALYTICS: AnalyticsData = {
-  averageDealValue: 26500,
-  negotiationUpliftTotal: 34500,
-  negotiationUpliftPercent: 24,
-  completedCampaigns: 14,
-  totalPrBarterValue: 42800,
-  byCollaborationType: [
-    { type: 'PAID', count: 10, value: 265000 },
-    { type: 'UGC', count: 4, value: 78000 },
-    { type: 'PR', count: 5, value: 31500 },
-    { type: 'BARTER', count: 3, value: 11300 },
-  ],
-  topBrands: [
-    { brandId: 'br-1', brandName: 'Nykaa', dealCount: 4, totalValue: 95000 },
-    { brandId: 'br-2', brandName: 'Dot & Key', dealCount: 3, totalValue: 62000 },
-    { brandId: 'br-3', brandName: 'Minimalist', dealCount: 2, totalValue: 36000 },
-    { brandId: 'br-4', brandName: 'Plum Goodness', dealCount: 2, totalValue: 30000 },
-  ],
-  monthlyEarnings: [
-    { month: 'Jul', amount: 38000 },
-    { month: 'Aug', amount: 52000 },
-    { month: 'Sep', amount: 48000 },
-    { month: 'Oct', amount: 71000 },
-    { month: 'Nov', amount: 84000 },
-    { month: 'Dec', amount: 62000 },
-  ],
+const EMPTY_ANALYTICS: AnalyticsData = {
+  averageDealValue: 0,
+  negotiationUpliftTotal: 0,
+  negotiationUpliftPercent: 0,
+  completedCampaigns: 0,
+  totalPrBarterValue: 0,
+  byCollaborationType: [],
+  topBrands: [],
+  monthlyEarnings: [],
   paymentAgeing: {
-    current: 31500,
-    days1to15: 13500,
+    current: 0,
+    days1to15: 0,
     days16to30: 0,
     over30Days: 0,
   },
@@ -85,14 +66,7 @@ const DEMO_ANALYTICS: AnalyticsData = {
 
 export function AnalyticsPage() {
   const queryClient = useQueryClient();
-  const { activeWorkspaceId, isDemoMode } = useAuthStore();
-  const {
-    collaborations,
-    payments,
-    products,
-    contentItems: storeContent,
-    setContentItems: setStoreContent,
-  } = useWorkspaceDataStore();
+  const { activeWorkspaceId } = useAuthStore();
 
   const [tab, setTab] = useState<'business' | 'performance'>('business');
   const [logOpen, setLogOpen] = useState(false);
@@ -116,22 +90,22 @@ export function AnalyticsPage() {
   });
 
   const { data } = useQuery({
-    queryKey: ['analytics', activeWorkspaceId, isDemoMode],
+    queryKey: ['analytics', activeWorkspaceId],
     queryFn: () =>
       apiFetch<AnalyticsData>(`/workspaces/${activeWorkspaceId}/analytics`),
-    enabled: !isDemoMode && !!activeWorkspaceId,
+    enabled: !!activeWorkspaceId,
   });
 
   const { data: apiContent } = useQuery({
-    queryKey: ['content', activeWorkspaceId, isDemoMode],
+    queryKey: ['content', activeWorkspaceId],
     queryFn: () =>
       apiFetch<ContentItemRecord[]>(
         `/workspaces/${activeWorkspaceId}/content`,
       ),
-    enabled: !isDemoMode && !!activeWorkspaceId,
+    enabled: !!activeWorkspaceId,
   });
 
-  const contentItems = isDemoMode ? storeContent : (apiContent ?? []);
+  const contentItems = apiContent ?? [];
   const trackedPosts = contentItems.filter(
     (c) =>
       c.status === 'PUBLISHED' ||
@@ -174,18 +148,6 @@ export function AnalyticsPage() {
         notes: metaPrefix || undefined,
       };
 
-      if (isDemoMode) {
-        setStoreContent((prev) => [
-          {
-            id: `perf-${Date.now()}`,
-            ...payload,
-            hashtags: [],
-          },
-          ...prev,
-        ]);
-        return;
-      }
-
       return apiFetch(`/workspaces/${activeWorkspaceId}/content`, {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -215,8 +177,7 @@ export function AnalyticsPage() {
     },
   });
 
-  const liveLocal = computeAnalytics(collaborations, payments, products);
-  const report = isDemoMode ? liveLocal : (data ?? liveLocal);
+  const report = data ?? EMPTY_ANALYTICS;
 
   return (
     <div className="space-y-6">

@@ -86,64 +86,6 @@ const QUICK_PROMPTS = [
   'Give me my morning creator business summary',
 ];
 
-function demoAiReply(question: string): Omit<ChatMessage, 'id' | 'role'> {
-  const q = question.toLowerCase();
-  if (q.includes('owe') || q.includes('payment') || q.includes('unpaid')) {
-    return {
-      text: '2 brands currently have outstanding balances totaling ₹30,200 (after TDS).',
-      highlights: [
-        'Plum Goodness (Vanilla Caramello Holiday Reel): ₹13,500 OVERDUE by 3 days',
-        'Nykaa (Winter Glow Pink Box): ₹15,200 remaining balance (due in 12 days)',
-      ],
-      draftMessage:
-        'Hi Sneha,\n\nHope you’re having a great week! Following up on Invoice #INV-2026-019 (₹13,500 net) for our Plum Vanilla Caramello Holiday Reel, which crossed 142K views. Could you please share an update on the payout timeline?\n\nBest,\nPalak',
-    };
-  }
-  if (q.includes('yapping') || q.includes('idea') || q.includes('reel')) {
-    return {
-      text: 'Here are 5 high-retention yapping reel concepts tailored to your audience:',
-      highlights: [
-        '1. "Why my cart has ₹18,000 worth of clothes at 2 AM that I will never buy" (GRWM + coffee)',
-        '2. "Girl math is convincing myself a ₹2,400 lip oil is basically free because I skipped 4 coffees"',
-        '3. "Paisa mat fuko: 3 impulse buys from last month I genuinely regret"',
-        '4. "Rating my 2026 shopping delusions while getting ready for brunch"',
-        '5. "POV: You walked into Nykaa for one lip liner and walked out with a new personality"',
-      ],
-    };
-  }
-  if (q.includes('negotiat') || q.includes('rate') || q.includes('40,000')) {
-    return {
-      text: 'Here’s a confident, brand-friendly counter-offer draft anchoring on your recent engagement & usage rights:',
-      highlights: [
-        'Anchors on 140K–180K average reel reach',
-        'Separates organic deliverable fee from 30-day paid usage rights',
-        'Keeps tone warm and collaborative',
-      ],
-      draftMessage:
-        'Hi Team,\n\nThank you so much for reaching out — I genuinely love the product line and would be thrilled to collaborate! Based on my current average reach (160K+ per reel) and full production effort, my rate for 1x Instagram Reel + 2 Stories with 30-day organic repost rights is ₹40,000 (+ applicable taxes). If you also require paid ad whitelisting, we can add that as a 30-day extension.\n\nLet me know if this works and I’ll block the shoot slot for this week!\n\nWarmly,\nPalak',
-    };
-  }
-  if (q.includes('deliverable') || q.includes('deadline')) {
-    return {
-      text: 'You have 3 upcoming campaign deliverables in the next 7 days:',
-      highlights: [
-        'Dot & Key — Winter Barrier Routine Reel (Draft Submitted · Publish in 2 days)',
-        'Nykaa — Pink Box Unboxing & Glow Reel (Editing · Submit in 2 days)',
-        'Minimalist — 2x UGC Demo Videos (Scripting · Submit in 5 days)',
-      ],
-    };
-  }
-  return {
-    text: 'Morning Creator Briefing: You’ve earned ₹62,000 this month with ₹46,500 in pending payouts and 7 active brand deals.',
-    highlights: [
-      'Top Priority: Follow up with Plum Goodness on ₹15,000 overdue invoice',
-      'Due Today 5 PM: Submit Dot & Key Winter Barrier Reel draft',
-      'PR Alert: Rare Beauty Holiday Vault (₹14,500) arriving tomorrow via BlueDart',
-      'Negotiation Uplift: +24% average increase above initial brand offers',
-    ],
-  };
-}
-
 const REPLY_TEMPLATES = [
   {
     id: 'tpl-1',
@@ -256,38 +198,37 @@ export function AiAssistantPage() {
     setLoading(true);
 
     try {
-      if (isDemoMode || !activeWorkspaceId) {
-        await new Promise((r) => setTimeout(r, 350));
-        const reply = demoAiReply(trimmed);
-        setMessages((prev) => [
-          ...prev,
-          { id: `a-${Date.now()}`, role: 'assistant', ...reply },
-        ]);
-      } else {
-        const res = await apiFetch<{
-          answer: string;
-          highlights?: string[];
-          draftMessage?: string;
-        }>(`/workspaces/${activeWorkspaceId}/ai/ask`, {
-          method: 'POST',
-          body: JSON.stringify({ question: trimmed }),
-        });
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `a-${Date.now()}`,
-            role: 'assistant',
-            text: res.answer,
-            highlights: res.highlights,
-            draftMessage: res.draftMessage,
-          },
-        ]);
+      if (!activeWorkspaceId) {
+        throw new Error('No active workspace selected. Please sign in again.');
       }
-    } catch {
-      const fallback = demoAiReply(trimmed);
+      const res = await apiFetch<{
+        answer: string;
+        highlights?: string[];
+        draftMessage?: string;
+      }>(`/workspaces/${activeWorkspaceId}/ai/ask`, {
+        method: 'POST',
+        body: JSON.stringify({ question: trimmed }),
+      });
       setMessages((prev) => [
         ...prev,
-        { id: `a-${Date.now()}`, role: 'assistant', ...fallback },
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: res.answer,
+          highlights: res.highlights,
+          draftMessage: res.draftMessage,
+        },
+      ]);
+    } catch (err: any) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text:
+            err?.message ||
+            'Could not reach the AI API right now. Please check your connection and try again.',
+        },
       ]);
     } finally {
       setLoading(false);

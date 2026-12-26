@@ -43,30 +43,8 @@ interface AuthState {
   setTokens: (accessToken: string, refreshToken: string) => void;
   setWorkspaces: (workspaces: WorkspaceItem[]) => void;
   setActiveWorkspace: (workspaceId: string) => void;
-  enterDemoMode: () => void;
   logout: () => void;
 }
-
-export const DEMO_WORKSPACES: WorkspaceItem[] = [
-  {
-    id: 'demo-personal',
-    name: 'Palak Studio (Personal)',
-    slug: 'palak-studio',
-    type: 'CREATOR',
-    role: 'OWNER',
-    currency: 'INR',
-    timezone: 'Asia/Kolkata',
-  },
-  {
-    id: 'demo-team',
-    name: 'Glow Collective (Team)',
-    slug: 'glow-collective',
-    type: 'AGENCY',
-    role: 'ADMIN',
-    currency: 'INR',
-    timezone: 'Asia/Kolkata',
-  },
-];
 
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -107,20 +85,6 @@ export const useAuthStore = create<AuthState>()(
       setActiveWorkspace: (workspaceId) =>
         set({ activeWorkspaceId: workspaceId }),
 
-      enterDemoMode: () =>
-        set({
-          user: {
-            id: 'demo-user',
-            name: 'Palak',
-            email: 'palak@creatordesk.app',
-          },
-          workspaces: DEMO_WORKSPACES,
-          activeWorkspaceId: DEMO_WORKSPACES[0].id,
-          accessToken: null,
-          refreshToken: null,
-          isDemoMode: true,
-        }),
-
       logout: () =>
         set({
           user: null,
@@ -132,7 +96,7 @@ export const useAuthStore = create<AuthState>()(
         }),
     }),
     {
-      name: 'creator-desk-auth-live-v2',
+      name: 'creator-desk-auth-live-v3',
     },
   ),
 );
