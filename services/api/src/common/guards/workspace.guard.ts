@@ -12,6 +12,12 @@ import { WORKSPACE_ROLES_KEY } from '../decorators/auth.decorators';
 
 @Injectable()
 export class WorkspaceGuard implements CanActivate {
+  private readonly membershipCache = new Map<
+    string,
+    { membership: any; expiresAt: number }
+  >();
+  private static readonly CACHE_TTL_MS = 60_000;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly reflector: Reflector,
@@ -27,18 +33,36 @@ export class WorkspaceGuard implements CanActivate {
       throw new ForbiddenException('Workspace context is required');
     }
 
-    const membership = await this.prisma.workspaceMember.findUnique({
-      where: {
-        workspaceId_userId: {
-          workspaceId,
-          userId: user.id,
-        },
-      },
-      include: { workspace: true },
-    });
+    const cacheKey = `${workspaceId}:${user.id}`;
+    const now = Date.now();
+    const cached = this.membershipCache.get(cacheKey);
+    let membership = cached && cached.expiresAt > now ? cached.membership : null;
 
-    if (!membership || membership.workspace.deletedAt) {
-      throw new NotFoundException('Workspace not found');
+    if (!membership) {
+      membership = await this.prisma.workspaceMember.findUnique({
+        where: {
+          workspaceId_userId: {
+            workspaceId,
+            userId: user.id,
+          },
+        },
+        include: {
+          workspace: { select: { id: true, deletedAt: true } },
+        },
+      });
+
+      if (!membership || membership.workspace.deletedAt) {
+        this.membershipCache.delete(cacheKey);
+        throw new NotFoundException('Workspace not found');
+      }
+
+      if (this.membershipCache.size > 500) {
+        this.membershipCache.clear();
+      }
+      this.membershipCache.set(cacheKey, {
+        membership,
+        expiresAt: now + WorkspaceGuard.CACHE_TTL_MS,
+      });
     }
 
     const requiredRoles = this.reflector.getAllAndOverride<WorkspaceRole[]>(

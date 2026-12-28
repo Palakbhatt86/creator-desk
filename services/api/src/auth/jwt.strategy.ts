@@ -12,6 +12,12 @@ export interface JwtPayload {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
+  private readonly userCache = new Map<
+    string,
+    { user: AuthenticatedUser; expiresAt: number }
+  >();
+  private static readonly CACHE_TTL_MS = 60_000;
+
   constructor(
     config: ConfigService,
     private readonly prisma: PrismaService,
@@ -25,19 +31,36 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
+    const now = Date.now();
+    const cached = this.userCache.get(payload.sub);
+    if (cached && cached.expiresAt > now) {
+      return cached.user;
+    }
+
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: { id: true, email: true, name: true, deletedAt: true },
     });
 
     if (!user || user.deletedAt) {
+      this.userCache.delete(payload.sub);
       throw new UnauthorizedException('Invalid or expired session');
     }
 
-    return {
+    const authUser: AuthenticatedUser = {
       id: user.id,
       email: user.email,
       name: user.name,
     };
+
+    if (this.userCache.size > 500) {
+      this.userCache.clear();
+    }
+    this.userCache.set(payload.sub, {
+      user: authUser,
+      expiresAt: now + JwtStrategy.CACHE_TTL_MS,
+    });
+
+    return authUser;
   }
 }
