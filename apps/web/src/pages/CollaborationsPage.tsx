@@ -1099,7 +1099,7 @@ export function CollaborationsPage() {
                 No usage rights tracked yet
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Track organic reposts, paid ads, whitelisting, and exclusivity — Creator Desk auto-reminds you 7 days & 1 day before expiry so you can pitch renewals.
+                Track organic reposts, paid ads, whitelisting, and exclusivity — CollabOS auto-reminds you 7 days & 1 day before expiry so you can pitch renewals.
               </p>
             </Card>
           ) : (

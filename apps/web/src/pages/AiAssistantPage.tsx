@@ -174,7 +174,7 @@ export function AiAssistantPage() {
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'Hi! I’m your Creator Desk AI Assistant. Ask me about overdue payments, upcoming deadlines, reel hooks, or brand negotiation drafts. I never send emails or change deals without your approval.',
+      text: 'Hi! I’m your CollabOS AI Assistant. Ask me about overdue payments, upcoming deadlines, reel hooks, or brand negotiation drafts. I never send emails or change deals without your approval.',
     },
   ]);
 

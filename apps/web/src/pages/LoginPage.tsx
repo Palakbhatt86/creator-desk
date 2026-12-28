@@ -61,10 +61,10 @@ export function LoginPage() {
 
         <div className="relative z-10 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 font-display font-extrabold text-sm shadow-lg shadow-violet-600/30">
-            CD
+            CO
           </div>
           <span className="font-display text-lg font-bold tracking-tight">
-            Creator Desk
+            CollabOS
           </span>
         </div>
 
@@ -112,10 +112,10 @@ export function LoginPage() {
         <div className="w-full max-w-md space-y-6">
           <div className="lg:hidden flex items-center gap-2.5 mb-4">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-600 text-white font-display font-bold text-sm">
-              CD
+              CO
             </div>
             <span className="font-display text-lg font-bold text-slate-900">
-              Creator Desk
+              CollabOS
             </span>
           </div>
 
@@ -249,7 +249,7 @@ export function LoginPage() {
               {loading
                 ? 'Please wait...'
                 : mode === 'login'
-                  ? 'Sign In to Creator Desk'
+                  ? 'Sign In to CollabOS'
                   : 'Create Live Workspace'}
               <ArrowRight className="h-4 w-4" />
             </Button>

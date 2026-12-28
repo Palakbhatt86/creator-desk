@@ -1520,7 +1520,7 @@ export function FinancePage({
               <div className="flex items-start justify-between">
                 <div>
                   <div className="font-display text-lg font-extrabold text-violet-700">
-                    {activeWs?.name || 'Creator Desk Studio'}
+                    {activeWs?.name || 'CollabOS Studio'}
                   </div>
                   <div className="text-xs text-slate-500">
                     {user?.name} · {user?.email}

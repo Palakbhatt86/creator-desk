@@ -40,7 +40,7 @@ export async function apiFetch<T>(
     res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   } catch {
     throw new ApiError(
-      'Cannot reach the Creator Desk API server. If hosted on Render Free tier, wait 30 seconds for it to wake up and try again.',
+      'Cannot reach the CollabOS API server. If hosted on Render Free tier, wait 30 seconds for it to wake up and try again.',
       0,
     );
   }
