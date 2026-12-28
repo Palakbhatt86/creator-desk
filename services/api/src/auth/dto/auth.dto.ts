@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsEnum,
@@ -15,6 +16,9 @@ export class RegisterDto {
   name!: string;
 
   @ApiProperty({ example: 'palak@creatordesk.app' })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  )
   @IsEmail()
   email!: string;
 
@@ -46,6 +50,9 @@ export class RegisterDto {
 
 export class LoginDto {
   @ApiProperty({ example: 'palak@creatordesk.app' })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  )
   @IsEmail()
   email!: string;
 
