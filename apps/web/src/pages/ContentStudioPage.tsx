@@ -66,7 +66,7 @@ export function ContentStudioPage() {
   const queryClient = useQueryClient();
   const { activeWorkspaceId, isDemoMode } = useAuthStore();
 
-  const [view, setView] = useState<'board' | 'list' | 'inspo'>('board');
+  const [view, setView] = useState<'list' | 'inspo'>('list');
   const [doneFilter, setDoneFilter] = useState<'ALL' | 'ACTIVE' | 'DONE'>('ALL');
   const [selectedSeriesId, setSelectedSeriesId] = useState<string>('ALL');
   const [quickIdea, setQuickIdea] = useState('');
@@ -313,18 +313,6 @@ export function ContentStudioPage() {
         <div className="flex items-center gap-2">
           <div className="hidden md:inline-flex rounded-xl border border-slate-200 bg-white p-1">
             <button
-              onClick={() => setView('board')}
-              className={cn(
-                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer',
-                view === 'board'
-                  ? 'bg-violet-600 text-white'
-                  : 'text-slate-600 hover:text-slate-900',
-              )}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              Board
-            </button>
-            <button
               onClick={() => setView('list')}
               className={cn(
                 'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer',
@@ -334,7 +322,7 @@ export function ContentStudioPage() {
               )}
             >
               <List className="h-3.5 w-3.5" />
-              List
+              All Posts ({items.length})
             </button>
             <button
               onClick={() => setView('inspo')}
@@ -398,8 +386,7 @@ export function ContentStudioPage() {
             onChange={(e) => setView(e.target.value as typeof view)}
             className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800"
           >
-            <option value="board">View: Board</option>
-            <option value="list">View: List</option>
+            <option value="list">All Posts ({items.length})</option>
             <option value="inspo">Inspo & Audio</option>
           </select>
 
@@ -500,113 +487,81 @@ export function ContentStudioPage() {
         </div>
       </div>
 
-      {/* 4-COLUMN ZERO-SCROLL BOARD */}
-      {view === 'board' && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {SIMPLE_COLUMNS.map((col) => {
-            const colItems = filteredItems.filter((i) =>
-              col.statuses.includes(i.status),
-            );
-            return (
+      {/* CLEAN, EASY-TO-SCAN CONTENT LIST */}
+      {view === 'list' && (
+        filteredItems.length === 0 ? (
+          <Card className="p-10 text-center">
+            <p className="text-sm font-semibold text-slate-800">
+              No content ideas or posts yet
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Type an idea in the box above and press Enter, or click New Post.
+            </p>
+          </Card>
+        ) : (
+          <Card className="divide-y divide-slate-100 overflow-hidden">
+            {filteredItems.map((item) => (
               <div
-                key={col.id}
-                className="rounded-2xl border border-slate-200/80 bg-slate-100/60 p-3 flex flex-col min-h-[260px]"
+                key={item.id}
+                onClick={() => openEdit(item)}
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-5 py-4 hover:bg-violet-50/30 transition cursor-pointer"
               >
-                <div className="flex items-center justify-between px-1 pb-3">
-                  <div className="flex items-center gap-2">
-                    <span className={`h-2.5 w-2.5 rounded-full ${col.dot}`} />
-                    <span className="text-sm font-bold text-slate-800">
-                      {col.label}
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="slate">{item.platform}</Badge>
+                    <span className="text-xs font-medium text-slate-500">
+                      {item.contentType}
                     </span>
+                    {item.series && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-50 border border-slate-200/80 px-2 py-0.5 text-[10px] font-medium text-slate-700">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: item.series.color }}
+                        />
+                        {item.series.name}
+                      </span>
+                    )}
                   </div>
-                  <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-600 border border-slate-200">
-                    {colItems.length}
-                  </span>
-                </div>
-
-                <div className="space-y-2.5 flex-1">
-                  {colItems.map((item) => (
-                    <Card
-                      key={item.id}
-                      onClick={() => openEdit(item)}
-                      className="p-4 hover:border-violet-300 hover:shadow-md transition cursor-pointer"
-                    >
-                      <div className="text-[11px] font-semibold text-slate-400 mb-1">
-                        {item.platform} · {item.contentType}
-                      </div>
-                      <div className="text-sm font-semibold text-slate-900 leading-snug">
-                        {item.title}
-                      </div>
-
-                      {item.series && (
-                        <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-slate-50 border border-slate-200/80 px-2 py-0.5 text-[10px] font-medium text-slate-700">
-                          <span
-                            className="h-1.5 w-1.5 rounded-full"
-                            style={{ backgroundColor: item.series.color }}
-                          />
-                          {item.series.name}
-                        </div>
-                      )}
-
-                      <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                        <span className="flex items-center gap-1">
-                          <Calendar className="h-3.5 w-3.5" />
-                          {formatShortDate(item.scheduledAt || item.publishedAt)}
-                        </span>
-                        {col.nextStatus && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              moveStatus(item, col.nextStatus!);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-100 cursor-pointer"
-                          >
-                            Move Next <ArrowRight className="h-3 w-3" />
-                          </button>
-                        )}
-                      </div>
-                    </Card>
-                  ))}
-
-                  {colItems.length === 0 && (
-                    <div className="rounded-xl border border-dashed border-slate-300/80 py-8 text-center text-xs text-slate-400">
-                      Nothing here yet
+                  <div className="font-semibold text-sm text-slate-900">
+                    {item.title}
+                  </div>
+                  {item.hook && (
+                    <div className="text-xs text-slate-500 truncate">
+                      Hook: {item.hook}
                     </div>
                   )}
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
 
-      {/* SIMPLE LIST VIEW */}
-      {view === 'list' && (
-        <Card className="divide-y divide-slate-100 overflow-hidden">
-          {filteredItems.map((item) => (
-            <div
-              key={item.id}
-              onClick={() => openEdit(item)}
-              className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50 cursor-pointer"
-            >
-              <div className="min-w-0">
-                <div className="font-semibold text-sm text-slate-900 truncate">
-                  {item.title}
-                </div>
-                <div className="text-xs text-slate-500">
-                  {item.platform} · {item.series?.name || item.contentType}
+                <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                  <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                    <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                    {formatShortDate(item.scheduledAt || item.publishedAt)}
+                  </span>
+                  <select
+                    aria-label="Content status"
+                    value={item.status}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => {
+                      e.stopPropagation();
+                      moveStatus(
+                        item,
+                        e.target.value as ContentItemRecord['status'],
+                      );
+                    }}
+                    className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-violet-400 focus:border-violet-500 focus:outline-none"
+                  >
+                    <option value="IDEA">Idea</option>
+                    <option value="SCRIPT">Scripting</option>
+                    <option value="SHOOTING">Shooting</option>
+                    <option value="EDITING">Editing</option>
+                    <option value="SCHEDULED">Scheduled</option>
+                    <option value="PUBLISHED">✓ Posted</option>
+                  </select>
                 </div>
               </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <span className="text-xs text-slate-500">
-                  {formatShortDate(item.scheduledAt)}
-                </span>
-                <Badge variant="violet">{item.status}</Badge>
-              </div>
-            </div>
-          ))}
-        </Card>
+            ))}
+          </Card>
+        )
       )}
 
       {/* INSPO & TRENDING AUDIO VAULT */}
@@ -732,7 +687,7 @@ export function ContentStudioPage() {
                         },
                         ...prev,
                       ]);
-                      setView('board');
+                      setView('list');
                     }}
                   >
                     Turn into Idea <ArrowRight className="h-3 w-3" />

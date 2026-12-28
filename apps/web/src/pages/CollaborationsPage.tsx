@@ -107,7 +107,7 @@ export function CollaborationsPage() {
   const queryClient = useQueryClient();
   const { activeWorkspaceId, isDemoMode } = useAuthStore();
 
-  const [view, setView] = useState<'board' | 'list' | 'rights'>('board');
+  const [view, setView] = useState<'list' | 'rights'>('list');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'DONE'>(
     'ALL',
   );
@@ -805,18 +805,6 @@ export function CollaborationsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="hidden md:inline-flex rounded-xl border border-slate-200 bg-white p-1">
             <button
-              onClick={() => setView('board')}
-              className={cn(
-                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer',
-                view === 'board'
-                  ? 'bg-violet-600 text-white'
-                  : 'text-slate-600 hover:text-slate-900',
-              )}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              Board
-            </button>
-            <button
               onClick={() => setView('list')}
               className={cn(
                 'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer',
@@ -826,7 +814,7 @@ export function CollaborationsPage() {
               )}
             >
               <List className="h-3.5 w-3.5" />
-              List
+              All Deals ({deals.length})
             </button>
             <button
               onClick={() => setView('rights')}
@@ -873,8 +861,7 @@ export function CollaborationsPage() {
             onChange={(e) => setView(e.target.value as typeof view)}
             className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800"
           >
-            <option value="board">View: Board</option>
-            <option value="list">View: List</option>
+            <option value="list">All Deals ({deals.length})</option>
             <option value="rights">Usage Rights ({usageRights.length})</option>
           </select>
 
@@ -983,186 +970,120 @@ export function CollaborationsPage() {
         </div>
       )}
 
-      {/* 4-COLUMN ZERO-SCROLL BOARD */}
-      {view === 'board' && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {SIMPLE_COLUMNS.map((col) => {
-            const colDeals = filteredDeals.filter((d) =>
-              col.stages.includes(d.stage),
-            );
-            return (
-              <div
-                key={col.id}
-                className="rounded-2xl border border-slate-200/80 bg-slate-100/60 p-3 flex flex-col min-h-[260px]"
-              >
-                <div className="flex items-center justify-between px-1 pb-3">
-                  <div className="flex items-center gap-2">
-                    <span className={`h-2.5 w-2.5 rounded-full ${col.dot}`} />
-                    <span className="text-sm font-bold text-slate-800">
-                      {col.label}
-                    </span>
-                  </div>
-                  <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-600 border border-slate-200">
-                    {colDeals.length}
-                  </span>
-                </div>
-
-                <div className="space-y-2.5 flex-1">
-                  {colDeals.map((deal) => {
-                    const amount = Number(
-                      deal.finalAmount ?? deal.offeredAmount ?? 0,
-                    );
-                    const right = usageRights.find(
-                      (r) => r.collaborationId === deal.id,
-                    );
-                    const daysLeft = right ? daysUntil(right.expiryDate) : null;
-                    return (
-                      <Card
-                        key={deal.id}
-                        onClick={() => {
-                          setDetailTab('overview');
-                          setSelectedDeal(deal);
-                        }}
-                        className="p-4 hover:border-violet-300 hover:shadow-md transition cursor-pointer"
-                      >
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            {deal.collabCode && (
-                              <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">
-                                {deal.collabCode}
-                              </span>
-                            )}
-                            <span className="text-xs font-bold text-violet-700 truncate">
-                              {deal.brand.name}
-                            </span>
-                          </div>
-                          <Badge
-                            variant={TYPE_VARIANTS[deal.type]}
-                            className="text-[10px]"
-                          >
-                            {deal.type}
-                          </Badge>
-                        </div>
-
-                        <div className="text-sm font-semibold text-slate-900 leading-snug">
-                          {deal.title}
-                        </div>
-
-                        <div className="mt-2 font-display text-base font-extrabold text-slate-900">
-                          {amount > 0
-                            ? formatINR(amount, deal.currency)
-                            : deal.barterValue
-                              ? `Barter ${formatINR(deal.barterValue)}`
-                              : 'Rate TBD'}
-                        </div>
-
-                        {/* Usage Rights Pill right on the card */}
-                        {right && (
-                          <div
-                            className={cn(
-                              'mt-2 inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-semibold',
-                              daysLeft !== null && daysLeft <= 7
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                : 'bg-indigo-50 text-indigo-700 border border-indigo-200/70',
-                            )}
-                          >
-                            <ShieldCheck className="h-3 w-3" />
-                            <span>
-                              {RIGHT_LABELS[right.type]}
-                              {daysLeft !== null
-                                ? daysLeft <= 0
-                                  ? ' · Expired'
-                                  : ` · ${daysLeft}d left`
-                                : ''}
-                            </span>
-                          </div>
-                        )}
-
-                        <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                          <span className="flex items-center gap-1">
-                            <Calendar className="h-3.5 w-3.5" />
-                            {formatShortDate(deal.endDate || deal.startDate)}
-                          </span>
-                          {col.nextStage ? (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                updateStage(deal, col.nextStage!);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-lg bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-100 cursor-pointer"
-                            >
-                              Move Next <ArrowRight className="h-3 w-3" />
-                            </button>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600">
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Done
-                            </span>
-                          )}
-                        </div>
-                      </Card>
-                    );
-                  })}
-
-                  {colDeals.length === 0 && (
-                    <div className="rounded-xl border border-dashed border-slate-300/80 py-8 text-center text-xs text-slate-400">
-                      Nothing here yet
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* SIMPLE LIST VIEW */}
+      {/* CLEAN, EASY-TO-SCAN DEALS LIST */}
       {view === 'list' && (
-        <Card className="divide-y divide-slate-100 overflow-hidden">
-          {filteredDeals.map((deal) => {
-            const right = usageRights.find((r) => r.collaborationId === deal.id);
-            return (
-              <div
-                key={deal.id}
-                onClick={() => {
-                  setDetailTab('overview');
-                  setSelectedDeal(deal);
-                }}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50 cursor-pointer"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {deal.collabCode && (
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">
-                        {deal.collabCode}
+        filteredDeals.length === 0 ? (
+          <Card className="p-10 text-center">
+            <p className="text-sm font-semibold text-slate-800">
+              No brand deals yet
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Add your first paid collab, UGC, PR, or barter deal in seconds.
+            </p>
+            <Button
+              size="sm"
+              className="mt-4"
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus className="h-4 w-4" />
+              New Deal
+            </Button>
+          </Card>
+        ) : (
+          <Card className="divide-y divide-slate-100 overflow-hidden">
+            {filteredDeals.map((deal) => {
+              const amount = Number(
+                deal.finalAmount ?? deal.offeredAmount ?? 0,
+              );
+              const right = usageRights.find(
+                (r) => r.collaborationId === deal.id,
+              );
+              const daysLeft = right ? daysUntil(right.expiryDate) : null;
+              return (
+                <div
+                  key={deal.id}
+                  onClick={() => {
+                    setDetailTab('overview');
+                    setSelectedDeal(deal);
+                  }}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-5 py-4 hover:bg-violet-50/30 transition cursor-pointer"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {deal.collabCode && (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">
+                          {deal.collabCode}
+                        </span>
+                      )}
+                      <span className="text-xs font-bold text-violet-700">
+                        {deal.brand.name}
                       </span>
-                    )}
-                    <span className="text-xs font-bold text-violet-700">
-                      {deal.brand.name}
-                    </span>
-                    <Badge variant={TYPE_VARIANTS[deal.type]}>{deal.type}</Badge>
-                    {right && (
-                      <Badge variant="sky">
-                        <ShieldCheck className="h-3 w-3" />
-                        {RIGHT_LABELS[right.type]}
+                      <Badge variant={TYPE_VARIANTS[deal.type]}>
+                        {deal.type}
                       </Badge>
-                    )}
+                      {right && (
+                        <Badge
+                          variant={
+                            daysLeft !== null && daysLeft <= 7 ? 'rose' : 'sky'
+                          }
+                        >
+                          <ShieldCheck className="h-3 w-3" />
+                          {RIGHT_LABELS[right.type]}
+                          {daysLeft !== null
+                            ? daysLeft <= 0
+                              ? ' · Expired'
+                              : ` · ${daysLeft}d`
+                            : ''}
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="text-sm font-semibold text-slate-900">
+                      {deal.title}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                        {formatShortDate(deal.endDate || deal.startDate)}
+                      </span>
+                      <span>{deal.platform}</span>
+                    </div>
                   </div>
-                  <div className="mt-1 text-sm font-semibold text-slate-900">
-                    {deal.title}
+
+                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                    <span className="font-display text-base font-extrabold text-slate-900">
+                      {amount > 0
+                        ? formatINR(amount, deal.currency)
+                        : deal.barterValue
+                          ? `Barter ${formatINR(deal.barterValue)}`
+                          : 'Rate TBD'}
+                    </span>
+                    <select
+                      aria-label="Deal stage"
+                      value={deal.stage}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => {
+                        e.stopPropagation();
+                        updateStage(
+                          deal,
+                          e.target.value as CollaborationRecord['stage'],
+                        );
+                      }}
+                      className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-violet-400 focus:border-violet-500 focus:outline-none"
+                    >
+                      <option value="INQUIRY">Talking</option>
+                      <option value="NEGOTIATION">Negotiating</option>
+                      <option value="CONFIRMED">Confirmed</option>
+                      <option value="IN_PROGRESS">Working On It</option>
+                      <option value="DRAFT_SUBMITTED">Draft Sent</option>
+                      <option value="PAYMENT_PENDING">Waiting for Money</option>
+                      <option value="COMPLETED">✓ Done & Paid</option>
+                    </select>
                   </div>
                 </div>
-                <div className="flex items-center gap-4">
-                  <span className="font-display text-base font-extrabold text-slate-900">
-                    {formatINR(deal.finalAmount ?? deal.offeredAmount ?? 0)}
-                  </span>
-                  <Badge variant="slate">{deal.stage.replace('_', ' ')}</Badge>
-                </div>
-              </div>
-            );
-          })}
-        </Card>
+              );
+            })}
+          </Card>
+        )
       )}
 
       {/* DEDICATED USAGE RIGHTS TRACKER VIEW */}
