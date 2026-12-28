@@ -621,7 +621,10 @@ export function CollaborationsPage() {
       { method: 'PATCH', body: JSON.stringify({ stage }) },
     );
     queryClient.invalidateQueries({ queryKey: ['collaborations'] });
+    queryClient.invalidateQueries({ queryKey: ['payments'] });
+    queryClient.invalidateQueries({ queryKey: ['finance-summary'] });
     queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    queryClient.invalidateQueries({ queryKey: ['analytics'] });
     setSelectedDeal((prev) =>
       prev && prev.id === deal.id ? { ...prev, stage } : prev,
     );

@@ -7,6 +7,7 @@ import {
   CollaborationStage,
   CollaborationType,
   DeliverableStatus,
+  PaymentStatus,
   Prisma,
 } from '@creator-desk/database';
 import { PrismaService } from '../prisma/prisma.service';
@@ -283,6 +284,74 @@ export class CollaborationsService {
             action: `Moved "${result.title}" to ${dto.stage.replace(/_/g, ' ')}`,
           },
         });
+
+        // Auto-settle linked payment when a cash deal is marked Done & Paid (COMPLETED)
+        if (dto.stage === CollaborationStage.COMPLETED) {
+          const dealAmount = Number(
+            result.finalAmount ?? result.offeredAmount ?? 0,
+          );
+          const isCashDeal =
+            result.type === CollaborationType.PAID ||
+            result.type === CollaborationType.UGC ||
+            result.type === CollaborationType.AFFILIATE;
+
+          if (isCashDeal && dealAmount > 0) {
+            const existingPayment = await tx.payment.findFirst({
+              where: { collaborationId },
+              include: { transactions: true },
+            });
+
+            if (!existingPayment) {
+              await tx.payment.create({
+                data: {
+                  collaborationId,
+                  totalAmount: dealAmount,
+                  tdsAmount: 0,
+                  gstAmount: 0,
+                  currency: result.currency || 'INR',
+                  status: PaymentStatus.PAID,
+                  dueDate: result.endDate ?? new Date(),
+                  transactions: {
+                    create: {
+                      amount: dealAmount,
+                      paidAt: new Date(),
+                      reference: 'Marked Done & Paid',
+                    },
+                  },
+                },
+              });
+            } else {
+              const netTotal = Math.max(
+                0,
+                Number(existingPayment.totalAmount) -
+                  Number(existingPayment.tdsAmount || 0),
+              );
+              const alreadyReceived = existingPayment.transactions.reduce(
+                (sum, t) => sum + Number(t.amount),
+                0,
+              );
+              const remaining = Math.max(0, netTotal - alreadyReceived);
+
+              if (remaining > 0) {
+                await tx.paymentTransaction.create({
+                  data: {
+                    paymentId: existingPayment.id,
+                    amount: remaining,
+                    paidAt: new Date(),
+                    reference: 'Marked Done & Paid',
+                  },
+                });
+              }
+
+              if (existingPayment.status !== PaymentStatus.PAID) {
+                await tx.payment.update({
+                  where: { id: existingPayment.id },
+                  data: { status: PaymentStatus.PAID },
+                });
+              }
+            }
+          }
+        }
       }
 
       return result;
