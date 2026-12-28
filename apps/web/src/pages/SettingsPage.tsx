@@ -7,9 +7,12 @@ import {
   Shield,
   Check,
   RotateCcw,
+  KeyRound,
+  Smartphone,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useWorkspaceDataStore } from '@/store/workspaceDataStore';
+import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Badge, Button, Card } from '@/components/ui/primitives';
 
@@ -27,6 +30,77 @@ export function SettingsPage() {
   );
   const [saved, setSaved] = useState(false);
   const [resetDone, setResetDone] = useState(false);
+
+  // Security & OTP Reset Password state
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [phoneSaved, setPhoneSaved] = useState(false);
+  const [otpTarget, setOtpTarget] = useState(user?.email || '');
+  const [otpSentMsg, setOtpSentMsg] = useState<string | null>(null);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [otpStep, setOtpStep] = useState<'idle' | 'verify' | 'done'>('idle');
+  const [otpBusy, setOtpBusy] = useState(false);
+
+  const handleSavePhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!phoneNumber.trim()) return;
+    setOtpError(null);
+    try {
+      await apiFetch('/auth/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({ phone: phoneNumber.trim() }),
+      });
+      setPhoneSaved(true);
+      setTimeout(() => setPhoneSaved(false), 2500);
+    } catch (err: any) {
+      setOtpError(err?.message || 'Could not save mobile number.');
+    }
+  };
+
+  const handleRequestOtp = async () => {
+    const target = (otpTarget || user?.email || '').trim();
+    if (!target) return;
+    setOtpBusy(true);
+    setOtpError(null);
+    setOtpSentMsg(null);
+    try {
+      const res = await apiFetch<{ message: string }>('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ identifier: target }),
+      });
+      setOtpSentMsg(res.message);
+      setOtpStep('verify');
+    } catch (err: any) {
+      setOtpError(err?.message || 'Could not send OTP.');
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setOtpBusy(true);
+    setOtpError(null);
+    try {
+      const res = await apiFetch<{ message: string }>('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          identifier: (otpTarget || user?.email || '').trim(),
+          otp: otpCode.trim(),
+          newPassword,
+        }),
+      });
+      setOtpSentMsg(res.message);
+      setOtpCode('');
+      setNewPassword('');
+      setOtpStep('done');
+    } catch (err: any) {
+      setOtpError(err?.message || 'Invalid or expired OTP.');
+    } finally {
+      setOtpBusy(false);
+    }
+  };
 
   const prefs = store.prefs;
   const setPrefs = (
@@ -98,6 +172,106 @@ export function SettingsPage() {
         </div>
         {isDemoMode && <Badge variant="amber">Demo Mode</Badge>}
       </div>
+
+      {/* Security & Reset Password (OTP) */}
+      <Card className="p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <KeyRound className="h-4 w-4 text-violet-600" />
+          <h2 className="font-display text-base font-bold text-slate-900">
+            Reset Password (OTP via Email or Mobile)
+          </h2>
+        </div>
+
+        <p className="text-xs text-slate-500">
+          Save your mobile number for SMS OTPs, or send a 6-digit verification code to your email to reset your password anytime.
+        </p>
+
+        <form
+          onSubmit={handleSavePhone}
+          className="flex flex-col sm:flex-row gap-2.5"
+        >
+          <div className="relative flex-1">
+            <Smartphone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="tel"
+              value={phoneNumber}
+              onChange={(e) => setPhoneNumber(e.target.value)}
+              placeholder="Enter mobile number (e.g. +91 98765 43210)"
+              className="w-full rounded-xl border border-slate-200 pl-9 pr-3 py-2 text-sm"
+            />
+          </div>
+          <Button type="submit" size="sm" variant="secondary">
+            {phoneSaved ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                Saved
+              </>
+            ) : (
+              'Save Mobile'
+            )}
+          </Button>
+        </form>
+
+        <div className="border-t border-slate-100 pt-4 space-y-3">
+          {otpSentMsg && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+              {otpSentMsg}
+            </div>
+          )}
+          {otpError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+              {otpError}
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              value={otpTarget}
+              onChange={(e) => setOtpTarget(e.target.value)}
+              placeholder="Enter email or registered mobile number"
+              className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+            />
+            <Button
+              type="button"
+              size="sm"
+              disabled={otpBusy}
+              onClick={handleRequestOtp}
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              {otpBusy && otpStep !== 'verify' ? 'Sending...' : 'Send 6-Digit OTP'}
+            </Button>
+          </div>
+
+          {otpStep === 'verify' && (
+            <form
+              onSubmit={handleResetPassword}
+              className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1"
+            >
+              <input
+                required
+                inputMode="numeric"
+                maxLength={6}
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                placeholder="Enter 6-digit OTP"
+                className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono font-bold tracking-widest"
+              />
+              <input
+                required
+                type="password"
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Enter new password"
+                className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+              />
+              <Button type="submit" size="sm" disabled={otpBusy}>
+                {otpBusy ? 'Updating...' : 'Confirm Reset'}
+              </Button>
+            </form>
+          )}
+        </div>
+      </Card>
 
       {/* Workspace Profile */}
       <form onSubmit={handleSave} className="space-y-6">

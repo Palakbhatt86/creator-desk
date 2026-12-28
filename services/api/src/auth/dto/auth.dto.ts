@@ -22,6 +22,11 @@ export class RegisterDto {
   @IsEmail()
   email!: string;
 
+  @ApiPropertyOptional({ example: '+919876543210' })
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
   @ApiProperty({ example: 'StrongPass123!', minLength: 8 })
   @IsString()
   @MinLength(8)
@@ -72,4 +77,44 @@ export class RefreshTokenDto {
   @IsString()
   @MinLength(10)
   refreshToken!: string;
+}
+
+export class ForgotPasswordDto {
+  @ApiProperty({ example: 'palak@creatordesk.app or +919876543210' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(4)
+  identifier!: string;
+}
+
+export class ResetPasswordDto {
+  @ApiProperty({ example: 'palak@creatordesk.app or +919876543210' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(4)
+  identifier!: string;
+
+  @ApiProperty({ example: '123456' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(6)
+  otp!: string;
+
+  @ApiProperty({ example: 'NewStrongPass123!', minLength: 8 })
+  @IsString()
+  @MinLength(8)
+  newPassword!: string;
+}
+
+export class UpdateProfileDto {
+  @ApiPropertyOptional({ example: 'Palak Bhatt' })
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  name?: string;
+
+  @ApiPropertyOptional({ example: '+919876543210' })
+  @IsOptional()
+  @IsString()
+  phone?: string;
 }

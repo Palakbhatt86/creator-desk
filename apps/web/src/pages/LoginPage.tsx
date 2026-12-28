@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import {
+  Sparkles,
+  ArrowRight,
+  ArrowLeft,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+} from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/primitives';
@@ -9,17 +17,26 @@ export function LoginPage() {
   const navigate = useNavigate();
   const { setSession } = useAuthStore();
 
-  const [mode, setMode] = useState<'login' | 'register'>('register');
+  const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [workspaceName, setWorkspaceName] = useState('');
   const [workspaceType, setWorkspaceType] = useState<'CREATOR' | 'AGENCY'>(
     'CREATOR',
   );
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  // Reset Password (OTP) state
+  const [resetIdentifier, setResetIdentifier] = useState('');
+  const [resetStep, setResetStep] = useState<'request' | 'verify'>('request');
+  const [resetOtp, setResetOtp] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetInfo, setResetInfo] = useState<string | null>(null);
 
   // Warm up API server (eliminates Render free-tier cold start) & preload Dashboard chunk while user types
   useEffect(() => {
@@ -30,6 +47,7 @@ export function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMsg(null);
     setLoading(true);
     try {
       const cleanEmail = email.trim().toLowerCase();
@@ -39,22 +57,80 @@ export function LoginPage() {
           body: JSON.stringify({ email: cleanEmail, password }),
         });
         setSession(res);
-      } else {
+        navigate('/');
+      } else if (mode === 'register') {
         const res = await apiFetch<any>('/auth/register', {
           method: 'POST',
           body: JSON.stringify({
             name: name.trim(),
             email: cleanEmail,
+            phone: phone.trim() || undefined,
             password,
             workspaceName: workspaceName.trim() || `${name.trim()}'s Studio`,
             workspaceType,
           }),
         });
         setSession(res);
+        navigate('/');
       }
-      navigate('/');
     } catch (err: any) {
       setError(err?.message || 'Authentication failed. Check your credentials.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSendResetOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetIdentifier.trim()) return;
+    setError(null);
+    setResetInfo(null);
+    setLoading(true);
+    try {
+      const res = await apiFetch<{
+        sent: boolean;
+        message: string;
+        maskedTarget?: string;
+      }>('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ identifier: resetIdentifier.trim() }),
+      });
+      setResetInfo(res.message);
+      setResetStep('verify');
+    } catch (err: any) {
+      setError(err?.message || 'Could not send OTP. Please check your email or mobile number.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleConfirmReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await apiFetch<{
+        success: boolean;
+        email?: string;
+        message: string;
+      }>('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          identifier: resetIdentifier.trim(),
+          otp: resetOtp.trim(),
+          newPassword: resetNewPassword,
+        }),
+      });
+      if (res.email) setEmail(res.email);
+      setPassword('');
+      setResetOtp('');
+      setResetNewPassword('');
+      setResetStep('request');
+      setResetInfo(null);
+      setMode('login');
+      setSuccessMsg(res.message || 'Password reset! Sign in with your new password.');
+    } catch (err: any) {
+      setError(err?.message || 'Invalid or expired OTP. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -129,46 +205,62 @@ export function LoginPage() {
 
           <div>
             <h2 className="font-display text-2xl font-bold text-slate-900">
-              {mode === 'login' ? 'Welcome back' : 'Create your workspace'}
+              {mode === 'login'
+                ? 'Welcome back'
+                : mode === 'reset'
+                  ? 'Reset your password'
+                  : 'Create your workspace'}
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               {mode === 'login'
                 ? 'Sign in to manage your content, brand deals, and payments.'
-                : 'Set up your personal creator desk or team workspace in seconds.'}
+                : mode === 'reset'
+                  ? 'Receive a 6-digit OTP on your email or registered mobile number.'
+                  : 'Set up your personal creator desk or team workspace in seconds.'}
             </p>
           </div>
 
           {/* Mode Toggle */}
-          <div className="grid grid-cols-2 rounded-xl bg-slate-200/70 p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setError(null);
-              }}
-              className={`rounded-lg py-2 text-xs font-semibold transition cursor-pointer ${
-                mode === 'login'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('register');
-                setError(null);
-              }}
-              className={`rounded-lg py-2 text-xs font-semibold transition cursor-pointer ${
-                mode === 'register'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Create Account
-            </button>
-          </div>
+          {mode !== 'reset' && (
+            <div className="grid grid-cols-2 rounded-xl bg-slate-200/70 p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError(null);
+                  setSuccessMsg(null);
+                }}
+                className={`rounded-lg py-2 text-xs font-semibold transition cursor-pointer ${
+                  mode === 'login'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('register');
+                  setError(null);
+                  setSuccessMsg(null);
+                }}
+                className={`rounded-lg py-2 text-xs font-semibold transition cursor-pointer ${
+                  mode === 'register'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Create Account
+              </button>
+            </div>
+          )}
+
+          {successMsg && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
+              {successMsg}
+            </div>
+          )}
 
           {error && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
@@ -176,6 +268,127 @@ export function LoginPage() {
             </div>
           )}
 
+          {mode === 'reset' ? (
+            <div className="space-y-4">
+              {resetInfo && (
+                <div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-xs font-medium text-violet-900">
+                  {resetInfo}
+                </div>
+              )}
+
+              {resetStep === 'request' ? (
+                <form onSubmit={handleSendResetOtp} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Email Address or Mobile Number
+                    </label>
+                    <input
+                      required
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={resetIdentifier}
+                      onChange={(e) => setResetIdentifier(e.target.value)}
+                      placeholder="Enter email or +91 mobile number"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-100"
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="w-full"
+                    disabled={loading}
+                  >
+                    <KeyRound className="h-4 w-4" />
+                    {loading ? 'Sending OTP...' : 'Send 6-Digit OTP'}
+                  </Button>
+                </form>
+              ) : (
+                <form onSubmit={handleConfirmReset} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      6-Digit OTP Code
+                    </label>
+                    <input
+                      required
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={resetOtp}
+                      onChange={(e) =>
+                        setResetOtp(e.target.value.replace(/\D/g, ''))
+                      }
+                      placeholder="Enter 6-digit OTP"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-center font-mono text-lg font-bold tracking-[0.4em] focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      New Password (min 8 characters)
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        minLength={8}
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        value={resetNewPassword}
+                        onChange={(e) => setResetNewPassword(e.target.value)}
+                        placeholder="Enter your new password"
+                        className="w-full rounded-xl border border-slate-200 bg-white pl-3.5 pr-10 py-2.5 text-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="w-full"
+                    disabled={loading}
+                  >
+                    {loading ? 'Updating Password...' : 'Reset Password'}
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetStep('request');
+                      setError(null);
+                    }}
+                    className="w-full text-center text-xs font-semibold text-violet-600 hover:underline cursor-pointer"
+                  >
+                    Resend OTP or change email / mobile
+                  </button>
+                </form>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setResetStep('request');
+                  setError(null);
+                  setResetInfo(null);
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to Sign In
+              </button>
+            </div>
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'register' && (
               <div>
@@ -211,9 +424,27 @@ export function LoginPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Password
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Password
+                </label>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetIdentifier(email.trim());
+                      setResetStep('request');
+                      setError(null);
+                      setSuccessMsg(null);
+                      setResetInfo(null);
+                      setMode('reset');
+                    }}
+                    className="text-xs font-semibold text-violet-600 hover:underline cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
@@ -245,6 +476,18 @@ export function LoginPage() {
 
             {mode === 'register' && (
               <>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Mobile Number (optional, for SMS OTP reset)
+                  </label>
+                  <input
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="Enter mobile number (e.g. +91 98765 43210)"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-100"
+                  />
+                </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                     Workspace Name
@@ -284,6 +527,7 @@ export function LoginPage() {
               <ArrowRight className="h-4 w-4" />
             </Button>
           </form>
+          )}
         </div>
       </div>
     </div>

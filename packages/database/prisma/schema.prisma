@@ -206,6 +206,7 @@ model User {
   id            String    @id @default(uuid()) @db.Uuid
   name          String
   email         String    @unique
+  phone         String?
   passwordHash  String?   @map("password_hash")
   googleId      String?   @unique @map("google_id")
   avatarUrl     String?   @map("avatar_url")
@@ -216,6 +217,7 @@ model User {
 
   memberships             WorkspaceMember[]
   refreshTokens           RefreshToken[]
+  passwordResetOtps       PasswordResetOtp[]
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
   pushSubscriptions       PushSubscription[]
@@ -225,7 +227,25 @@ model User {
   assignedContents        ContentItem[]            @relation("ContentAssignee")
   sentInvitations         WorkspaceInvitation[]    @relation("InvitationSender")
 
+  @@index([phone])
   @@map("users")
+}
+
+model PasswordResetOtp {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  channel   String    @default("EMAIL")
+  target    String
+  codeHash  String    @map("code_hash")
+  attempts  Int       @default(0)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("password_reset_otps")
 }
 
 model RefreshToken {

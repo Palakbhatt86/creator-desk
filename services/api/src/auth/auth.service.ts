@@ -1,11 +1,13 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { randomUUID } from 'crypto';
+import { randomInt, randomUUID } from 'crypto';
 import { WorkspaceRole, WorkspaceType } from '@creator-desk/database';
 import { AuthResponseDto, WorkspaceSummaryDto } from '@creator-desk/shared';
 import { PrismaService } from '../prisma/prisma.service';
@@ -15,7 +17,13 @@ import {
   slugify,
   verifyPassword,
 } from '../common/utils/crypto.util';
-import { LoginDto, RegisterDto } from './dto/auth.dto';
+import {
+  LoginDto,
+  RegisterDto,
+  ResetPasswordDto,
+  UpdateProfileDto,
+} from './dto/auth.dto';
+import { normalizePhone, sendEmailOtp, sendSmsOtp } from './otp.provider';
 
 @Injectable()
 export class AuthService {
@@ -67,6 +75,7 @@ export class AuthService {
           id: userId,
           name: dto.name.trim(),
           email: normalizedEmail,
+          phone: dto.phone ? normalizePhone(dto.phone) : undefined,
           passwordHash,
           memberships: {
             create: {
@@ -292,6 +301,7 @@ export class AuthService {
         id: user.id,
         name: user.name,
         email: user.email,
+        phone: user.phone,
         avatarUrl: user.avatarUrl,
       },
       workspaces: user.memberships.map((m) => ({
@@ -303,6 +313,173 @@ export class AuthService {
         currency: m.workspace.currency,
         timezone: m.workspace.timezone,
       })),
+    };
+  }
+
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.phone !== undefined
+          ? { phone: dto.phone.trim() ? normalizePhone(dto.phone) : null }
+          : {}),
+      },
+      select: { id: true, name: true, email: true, phone: true, avatarUrl: true },
+    });
+    return updated;
+  }
+
+  private async findUserByIdentifier(identifier: string) {
+    const raw = identifier.trim();
+    const isEmail = raw.includes('@');
+    if (isEmail) {
+      const email = raw.toLowerCase();
+      const user = await this.prisma.user.findUnique({
+        where: { email },
+        select: { id: true, name: true, email: true, phone: true, deletedAt: true },
+      });
+      return { user, channel: 'EMAIL' as const, target: email };
+    }
+
+    const normalized = normalizePhone(raw);
+    const digits10 = normalized.replace(/\D/g, '').slice(-10);
+    const user = await this.prisma.user.findFirst({
+      where: {
+        deletedAt: null,
+        OR: [
+          { phone: normalized },
+          ...(digits10.length === 10
+            ? [{ phone: { endsWith: digits10 } }]
+            : []),
+        ],
+      },
+      select: { id: true, name: true, email: true, phone: true, deletedAt: true },
+    });
+    return {
+      user,
+      channel: 'SMS' as const,
+      target: user?.phone || normalized,
+    };
+  }
+
+  private maskTarget(target: string, channel: 'EMAIL' | 'SMS'): string {
+    if (channel === 'EMAIL') {
+      const [local, domain] = target.split('@');
+      if (!domain) return target;
+      return `${local.slice(0, 2)}***@${domain}`;
+    }
+    return target.length > 4
+      ? `${target.slice(0, 3)}****${target.slice(-4)}`
+      : target;
+  }
+
+  async requestPasswordReset(identifier: string) {
+    const { user, channel, target } = await this.findUserByIdentifier(identifier);
+    if (!user || user.deletedAt) {
+      throw new NotFoundException(
+        channel === 'EMAIL'
+          ? 'No account found with this email address'
+          : 'No account found with this mobile number. Add your phone in Settings or reset via email.',
+      );
+    }
+
+    const otp = String(randomInt(100000, 999999));
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    // Mark any prior unused OTPs as used and store the new hashed OTP
+    await this.prisma.$transaction([
+      this.prisma.passwordResetOtp.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: new Date() },
+      }),
+      this.prisma.passwordResetOtp.create({
+        data: {
+          userId: user.id,
+          channel,
+          target,
+          codeHash: hashToken(otp),
+          expiresAt,
+        },
+      }),
+    ]);
+
+    const delivery =
+      channel === 'EMAIL'
+        ? await sendEmailOtp(target, otp, user.name)
+        : await sendSmsOtp(target, otp);
+
+    const maskedTarget = this.maskTarget(target, channel);
+
+    return {
+      sent: true,
+      channel,
+      provider: delivery.provider,
+      providerConfigured: delivery.delivered,
+      maskedTarget,
+      message: delivery.delivered
+        ? `6-digit OTP sent via ${channel === 'EMAIL' ? 'Email' : 'SMS'} to ${maskedTarget}. Valid for 10 minutes.`
+        : delivery.note ||
+          `OTP generated for ${maskedTarget}. Configure BREVO_API_KEY (free) in your server env to deliver live emails.`,
+    };
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const { user } = await this.findUserByIdentifier(dto.identifier);
+    if (!user || user.deletedAt) {
+      throw new BadRequestException('Invalid reset request');
+    }
+
+    const record = await this.prisma.passwordResetOtp.findFirst({
+      where: {
+        userId: user.id,
+        usedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!record) {
+      throw new BadRequestException(
+        'OTP has expired or was not requested. Please request a new code.',
+      );
+    }
+
+    if (record.attempts >= 5) {
+      throw new BadRequestException(
+        'Too many invalid attempts. Please request a new OTP.',
+      );
+    }
+
+    if (record.codeHash !== hashToken(dto.otp.trim())) {
+      await this.prisma.passwordResetOtp.update({
+        where: { id: record.id },
+        data: { attempts: { increment: 1 } },
+      });
+      throw new BadRequestException('Invalid OTP code. Please try again.');
+    }
+
+    const newHash = await hashPassword(dto.newPassword);
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: newHash },
+      }),
+      this.prisma.passwordResetOtp.update({
+        where: { id: record.id },
+        data: { usedAt: new Date() },
+      }),
+      this.prisma.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+    ]);
+
+    return {
+      success: true,
+      email: user.email,
+      message: 'Password updated successfully! You can now sign in with your new password.',
     };
   }
 
