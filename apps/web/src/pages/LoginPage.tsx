@@ -103,7 +103,7 @@ export function LoginPage() {
         </div>
 
         <div className="relative z-10 text-xs text-slate-500">
-          Multi-tenant PostgreSQL · Personal & Team Workspaces · AI-Ready
+          Personal & Team Workspaces · AI-Powered · Mobile Ready
         </div>
       </div>
 
@@ -254,10 +254,6 @@ export function LoginPage() {
               <ArrowRight className="h-4 w-4" />
             </Button>
           </form>
-
-          <p className="text-center text-xs text-slate-400">
-            Connected live to your PostgreSQL database via NestJS API.
-          </p>
         </div>
       </div>
     </div>
