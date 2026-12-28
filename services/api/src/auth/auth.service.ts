@@ -27,80 +27,128 @@ export class AuthService {
 
   async register(dto: RegisterDto): Promise<AuthResponseDto> {
     const normalizedEmail = dto.email.trim().toLowerCase();
-    const existing = await this.prisma.user.findUnique({
-      where: { email: normalizedEmail },
-    });
-
-    if (existing) {
-      throw new ConflictException('An account with this email already exists');
-    }
-
     const passwordHash = await hashPassword(dto.password);
     const workspaceType = dto.workspaceType ?? WorkspaceType.CREATOR;
     const workspaceName =
       dto.workspaceName?.trim() ||
       (workspaceType === WorkspaceType.AGENCY
         ? `${dto.name.trim()} Agency`
-        : `${dto.name.trim()}'s Desk`);
+        : `${dto.name.trim()}'s Studio`);
 
-    const { user, workspace } = await this.prisma.$transaction(async (tx) => {
-      const createdUser = await tx.user.create({
+    const userId = randomUUID();
+    const { accessToken, refreshToken } = await this.signTokenPair(
+      userId,
+      normalizedEmail,
+    );
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+    let createdUser: {
+      id: string;
+      name: string;
+      email: string;
+      avatarUrl: string | null;
+      memberships: Array<{
+        role: WorkspaceRole;
+        workspace: {
+          id: string;
+          name: string;
+          slug: string;
+          type: WorkspaceType;
+          currency: string;
+          timezone: string;
+        };
+      }>;
+    };
+
+    try {
+      // Single DB round-trip: creates User + Workspace + Membership + CreatorProfile + RefreshToken atomically
+      createdUser = await this.prisma.user.create({
         data: {
+          id: userId,
           name: dto.name.trim(),
           email: normalizedEmail,
           passwordHash,
-        },
-      });
-
-      const createdWorkspace = await tx.workspace.create({
-        data: {
-          name: workspaceName,
-          slug: slugify(workspaceName),
-          type: workspaceType,
-          currency: dto.currency || 'INR',
-          timezone: dto.timezone || 'Asia/Kolkata',
-          members: {
+          memberships: {
             create: {
-              userId: createdUser.id,
               role: WorkspaceRole.OWNER,
+              workspace: {
+                create: {
+                  name: workspaceName,
+                  slug: slugify(workspaceName),
+                  type: workspaceType,
+                  currency: dto.currency || 'INR',
+                  timezone: dto.timezone || 'Asia/Kolkata',
+                  ...(workspaceType === WorkspaceType.CREATOR
+                    ? {
+                        creatorProfiles: {
+                          create: {
+                            displayName: dto.name.trim(),
+                          },
+                        },
+                      }
+                    : {}),
+                },
+              },
             },
           },
-          ...(workspaceType === WorkspaceType.CREATOR
-            ? {
-                creatorProfiles: {
-                  create: {
-                    displayName: createdUser.name,
-                  },
+          refreshTokens: {
+            create: {
+              tokenHash: hashToken(refreshToken),
+              familyId: randomUUID(),
+              expiresAt,
+            },
+          },
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          avatarUrl: true,
+          memberships: {
+            select: {
+              role: true,
+              workspace: {
+                select: {
+                  id: true,
+                  name: true,
+                  slug: true,
+                  type: true,
+                  currency: true,
+                  timezone: true,
                 },
-              }
-            : {}),
+              },
+            },
+          },
         },
       });
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        throw new ConflictException('An account with this email already exists');
+      }
+      throw err;
+    }
 
-      return { user: createdUser, workspace: createdWorkspace };
-    });
-
-    const tokens = await this.issueTokenPair(user.id, user.email);
-
+    const ws = createdUser.memberships[0].workspace;
     const workspaceSummary: WorkspaceSummaryDto = {
-      id: workspace.id,
-      name: workspace.name,
-      slug: workspace.slug,
-      type: workspace.type,
+      id: ws.id,
+      name: ws.name,
+      slug: ws.slug,
+      type: ws.type,
       role: 'OWNER',
-      currency: workspace.currency,
-      timezone: workspace.timezone,
+      currency: ws.currency,
+      timezone: ws.timezone,
     };
 
     return {
       user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        avatarUrl: user.avatarUrl,
+        id: createdUser.id,
+        name: createdUser.name,
+        email: createdUser.email,
+        avatarUrl: createdUser.avatarUrl,
       },
       workspaces: [workspaceSummary],
-      ...tokens,
+      accessToken,
+      refreshToken,
     };
   }
 
@@ -126,12 +174,23 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const tokens = await this.issueTokenPair(
+    const { accessToken, refreshToken } = await this.signTokenPair(
       user.id,
       user.email,
-      undefined,
-      dto.deviceInfo,
     );
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    // Persist refresh token without blocking the login response over remote DB latency
+    void this.prisma.refreshToken
+      .create({
+        data: {
+          userId: user.id,
+          tokenHash: hashToken(refreshToken),
+          familyId: randomUUID(),
+          deviceInfo: dto.deviceInfo,
+          expiresAt,
+        },
+      })
+      .catch(() => {});
 
     return {
       user: {
@@ -149,7 +208,8 @@ export class AuthService {
         currency: m.workspace.currency,
         timezone: m.workspace.timezone,
       })),
-      ...tokens,
+      accessToken,
+      refreshToken,
     };
   }
 
@@ -246,12 +306,7 @@ export class AuthService {
     };
   }
 
-  private async issueTokenPair(
-    userId: string,
-    email: string,
-    existingFamilyId?: string,
-    deviceInfo?: string,
-  ) {
+  private async signTokenPair(userId: string, email: string) {
     const accessSecret =
       this.config.get<string>('JWT_ACCESS_SECRET') ||
       'dev-access-secret-change-me';
@@ -259,14 +314,29 @@ export class AuthService {
       this.config.get<string>('JWT_REFRESH_SECRET') ||
       'dev-refresh-secret-change-me';
 
-    const accessToken = await this.jwtService.signAsync(
-      { sub: userId, email },
-      { secret: accessSecret, expiresIn: '15m' },
-    );
+    const [accessToken, refreshToken] = await Promise.all([
+      this.jwtService.signAsync(
+        { sub: userId, email },
+        { secret: accessSecret, expiresIn: '15m' },
+      ),
+      this.jwtService.signAsync(
+        { sub: userId, email, jti: randomUUID() },
+        { secret: refreshSecret, expiresIn: '30d' },
+      ),
+    ]);
 
-    const refreshToken = await this.jwtService.signAsync(
-      { sub: userId, email, jti: randomUUID() },
-      { secret: refreshSecret, expiresIn: '30d' },
+    return { accessToken, refreshToken };
+  }
+
+  private async issueTokenPair(
+    userId: string,
+    email: string,
+    existingFamilyId?: string,
+    deviceInfo?: string,
+  ) {
+    const { accessToken, refreshToken } = await this.signTokenPair(
+      userId,
+      email,
     );
 
     const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);

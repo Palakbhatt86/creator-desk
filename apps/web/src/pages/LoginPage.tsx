@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sparkles, ArrowRight, CheckCircle2, Layers } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
@@ -19,6 +19,12 @@ export function LoginPage() {
   );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Warm up API server (eliminates Render free-tier cold start) & preload Dashboard chunk while user types
+  useEffect(() => {
+    apiFetch('/health').catch(() => {});
+    import('@/pages/DashboardPage').catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
