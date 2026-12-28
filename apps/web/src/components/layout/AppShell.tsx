@@ -166,10 +166,10 @@ export function AppShell() {
       <div className="flex items-center justify-between px-4 pt-5 pb-3">
         <div className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white font-display font-extrabold text-sm shadow-lg shadow-violet-600/30">
-            CO
+            Kr
           </div>
           <div className="font-display text-base font-bold text-white tracking-tight">
-            CollabOS
+            Kreatrly
           </div>
         </div>
         <button
@@ -550,7 +550,7 @@ export function AppShell() {
       <Modal
         open={showIosInstall}
         onClose={() => setShowIosInstall(false)}
-        title="Install CollabOS on iPhone"
+        title="Install Kreatrly on iPhone"
         subtitle="Get the full-screen app icon on your Home Screen in 2 taps."
         maxWidth="max-w-sm"
       >

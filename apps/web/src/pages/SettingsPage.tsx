@@ -20,7 +20,7 @@ export function SettingsPage() {
   const activeWs =
     workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0];
 
-  const [wsName, setWsName] = useState(activeWs?.name || 'My CollabOS');
+  const [wsName, setWsName] = useState(activeWs?.name || 'My Kreatrly');
   const [currency, setCurrency] = useState(activeWs?.currency || 'INR');
   const [timezone, setTimezone] = useState(
     activeWs?.timezone || 'Asia/Kolkata',
@@ -169,7 +169,7 @@ export function SettingsPage() {
           <div className="space-y-3">
             {(
               [
-                ['inApp', 'In-App Notifications', 'Show badge & alerts inside CollabOS'],
+                ['inApp', 'In-App Notifications', 'Show badge & alerts inside Kreatrly'],
                 ['browserPush', 'Browser Push Alerts', 'Notify even when tab is minimized'],
                 ['emailDigest', 'Daily Email Summary', 'Morning & evening task recap'],
                 ['whatsappAlerts', 'WhatsApp Reminders', 'Requires WhatsApp Business connection'],
